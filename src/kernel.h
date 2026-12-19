@@ -20,6 +20,9 @@
 
 #include "config.h"
 
+// nome na tela inicial (duas linhas)
+#define MSXPI_TITLE "MSX Emulator\nRaspberry Pi"
+
 class CKernel
 {
 public:

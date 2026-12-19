@@ -112,7 +112,7 @@ O MSXPi usa primeiro a pasta `/msxpi` do cartão SD; o pendrive é só a alterna
 
 ## 2. Uso
 
-Ao ligar, aparece "MSXPi / Iniciando …" (no rodapé, em amarelo, o passo atual da
+Ao ligar, aparecem os logos e "MSX Emulator / Raspberry Pi / Starting …" (no rodapé, em amarelo, o passo atual da
 inicialização) e o MSX inicia com a máquina do
 `msxpi.ini` (padrão: **Panasonic FS-A1WSX**, MSX2+ com drive e MSX-MUSIC). **F12** (configurável com `menukey=`) abre o menu:
 
@@ -324,7 +324,7 @@ wifi_country=BR
 #ip=192.168.0.50          # IP fixo (sem estas linhas: DHCP)
 #netmask=255.255.255.0
 #gateway=192.168.0.1
-#dns=192.168.0.1
+#dns=192.168.0.1          # vale também com DHCP: é consultado primeiro
 #download_url=https://servidor.com/msx/  # outro servidor para "Baixar da internet"
 #web_password=segredo     # pede login na página (usuário msxpi)
 ```
@@ -371,6 +371,14 @@ https://download.file-hunter.com/ e baixa para `/msxpi/download`. Precisa da red
   opção de baixar pastas inteiras.
 - O certificado HTTPS é conferido com as autoridades da Mozilla embutidas no kernel
   (`port/mbedtls/cacert.pem`), mas a data de validade não. Se não for reconhecido, pergunta antes.
+- **Rede com portal de acesso** (tela de login, como a do pfSense): o MSXPi percebe, pede usuário
+  e senha e entra. Se quiser, salva o login em `/msxpi/user/portal.txt` (em texto, sem proteção) e
+  entra sozinho da próxima vez. Para isso ele consulta `http://detectportal.firefox.com`, o mesmo
+  teste que o Firefox faz. Páginas de login que dependem de JavaScript não funcionam: nesse caso,
+  libere o MAC do Pi no roteador.
+- Para achar o site, o Pi consulta o `dns=` do `msxpi.ini` (se houver), o DNS da rede, o
+  roteador e, se nenhum responder, os públicos 1.1.1.1 e 8.8.8.8.
+- Se o site não abrir, o passo a passo da conexão fica em `/msxpi/user/acervo.log`.
 
 ### Console Tcl
 
@@ -567,4 +575,6 @@ funcionando.
 
 Licenças: openMSX (GPL-2.0), Circle e circle-stdlib (GPL-3.0), LVGL (MIT), FatFs (BSD),
 mbedTLS (Apache-2.0 ou GPL-2.0+), certificados da Mozilla (MPL-2.0).
+Os logos da tela inicial são marcas de seus donos e não são cobertos pela GPL (ver
+`port/logos/LEIAME.md`). Raspberry Pi é marca registrada da Raspberry Pi Ltd; este projeto não é oficial.
 O MSXPi, que linka tudo num único binário, segue a **GPL-3.0**.

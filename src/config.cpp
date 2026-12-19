@@ -96,6 +96,7 @@ bool MSXPiConfig::Save(const char* path) const
 	if (network != "off") fprintf(f, "network=%s\n", network.c_str());
 	if (!wifiSSID.empty()) fprintf(f, "wifi_ssid=%s\nwifi_password=%s\n", wifiSSID.c_str(), wifiPassword.c_str());
 	if (wifiCountry != "BR") fprintf(f, "wifi_country=%s\n", wifiCountry.c_str());
+	if (ip.empty() && !dns.empty()) fprintf(f, "dns=%s\n", dns.c_str());
 	if (!ip.empty()) fprintf(f, "ip=%s\nnetmask=%s\ngateway=%s\ndns=%s\n", ip.c_str(), netmask.c_str(), gateway.c_str(), dns.c_str());
 	if (!webPassword.empty()) fprintf(f, "web_password=%s\n", webPassword.c_str());
 	if (downloadURL != MSXPI_DOWNLOAD_URL) fprintf(f, "download_url=%s\n", downloadURL.c_str());

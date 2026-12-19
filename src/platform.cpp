@@ -6,6 +6,8 @@
 #include "sdcache.h"
 #include "network.h"
 
+#include <algorithm>
+#include <string>
 #include <circle/chargenerator.h>
 #include <circle/logger.h>
 #include <circle/synchronize.h>
@@ -223,15 +225,42 @@ void CKernel::DrawTextLine(const char* s, unsigned y, uint16_t color, bool clear
 	}
 }
 
+// Logos acima do titulo na tela inicial
+struct BootLogo { unsigned w, h; const uint16_t* px; };
+#include "logos.inc"
+
+static void DrawLogo(CBcmFrameBuffer* fb, const BootLogo& l, unsigned x, unsigned y)
+{
+	if (x + l.w > fb->GetWidth() || y + l.h > fb->GetHeight()) return;
+	auto* base = reinterpret_cast<uint8_t*>(uintptr_t(fb->GetBuffer()));
+	for (unsigned r = 0; r < l.h; ++r)
+		memcpy(base + (y + r) * fb->GetPitch() + x * 2, l.px + r * l.w, l.w * 2);
+}
+
 void CKernel::StatusText(const char* pLine1, const char* pLine2)
 {
 	if (!m_pFrameBuffer) return;
 	auto* base = reinterpret_cast<uint8_t*>(uintptr_t(m_pFrameBuffer->GetBuffer()));
 	unsigned H = m_pFrameBuffer->GetHeight();
 	memset(base, 0, m_pFrameBuffer->GetPitch() * H);
-	DrawTextLine(pLine1, H / 2 - 24, 0xFFFF, false);
+	// titulo em uma ou mais linhas (separadas por \n), logo acima do meio da tela
+	std::string t = pLine1 ? pLine1 : "";
+	unsigned rows = 1 + unsigned(std::count(t.begin(), t.end(), '\n')), step = s_Font.GetCharHeight() + 4;
+	unsigned y = H / 2 - 24 - (rows - 1) * step;
+	if (t == MSXPI_TITLE && y >= logoPi.h + 16) { // MSX a esquerda, Raspberry Pi a direita
+		const unsigned gap = 28, top = y - 16 - logoPi.h;
+		unsigned x = (m_pFrameBuffer->GetWidth() - logoMSX.w - gap - logoPi.w) / 2;
+		DrawLogo(m_pFrameBuffer, logoMSX, x, top + (logoPi.h - logoMSX.h) / 2);
+		DrawLogo(m_pFrameBuffer, logoPi, x + logoMSX.w + gap, top);
+	}
+	for (size_t p = 0; p <= t.size(); y += step) {
+		size_t e = std::min(t.find('\n', p), t.size());
+		DrawTextLine(t.substr(p, e - p).c_str(), y, 0xFFFF, false);
+		p = e + 1;
+	}
+	std::replace(t.begin(), t.end(), '\n', ' ');
 	DrawTextLine(pLine2, H / 2 + 4, 0xBDF7, false);
-	m_Logger.Write("msxpi", LogNotice, "%s %s", pLine1 ? pLine1 : "", pLine2 ? pLine2 : "");
+	m_Logger.Write("msxpi", LogNotice, "%s: %s", t.c_str(), pLine2 ? pLine2 : "");
 }
 
 // Chamado pelo Circle antes de parar o sistema (excecao da CPU, assert, LogPanic):
@@ -338,12 +367,12 @@ void CKernel::BootStepTimer(TKernelTimerHandle hTimer, void* pParam, void*)
 		if (last == 0) last = k->m_nBootStepStart;
 		if (now - last > 2 * HZ) {
 			char wbuf[96]; unsigned n = 0;
-			const char* pre = "sem imagem ha ";
+			const char* pre = "no picture for ";
 			for (const char* p = pre; *p; ++p) wbuf[n++] = *p;
 			unsigned secs = (now - last) / HZ; char num[12]; unsigned d = 0;
 			do { num[d++] = char('0' + secs % 10); secs /= 10; } while (secs && d < sizeof(num));
 			while (d) wbuf[n++] = num[--d];
-			const char* mid = "s, quadros=";
+			const char* mid = "s, frames=";
 			for (const char* p = mid; *p; ++p) wbuf[n++] = *p;
 			unsigned fr = g_MSXPiFrames; d = 0;
 			do { num[d++] = char('0' + fr % 10); fr /= 10; } while (fr && d < sizeof(num));

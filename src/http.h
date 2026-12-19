@@ -9,6 +9,10 @@
 
 struct HttpRequest {
 	std::string url;
+	bool isPost = false;    // envia 'post' (formulario)
+	std::string post;
+	bool anyStatus = false; // entrega o corpo mesmo com status diferente de 200
+	bool quick = false;     // uma tentativa curta de conexao
 	bool gzip = false;      // aceita resposta compactada (so com http_fetch)
 	// chamado durante as esperas e a cada bloco; false = cancelar.
 	// total = 0 se o servidor nao informou o tamanho
@@ -25,6 +29,7 @@ struct HttpReply {
 	std::string error;      // "" se deu certo
 	bool cancelled = false;
 	bool badCert = false;   // certificado nao reconhecido (ver http_trust_host)
+	bool noRetry = false;     // nome nao resolvido ou servidor mudo (nao adianta repetir)
 	std::string certHost;
 	bool gzipped = false;
 	uint64_t total = 0, done = 0;
@@ -36,6 +41,10 @@ bool http_get(const HttpRequest& rq, HttpReply& re);
 bool http_fetch(const std::string& url, std::string& body, HttpReply& re,
                 const std::function<bool(uint64_t, uint64_t)>& poll, size_t maxSize = 32u << 20);
 // aceita o certificado deste servidor sem verificar, ate desligar
+// Etapa atual ("procurando o endereco", "conectando"...), para mostrar na tela
+const std::string& http_stage();
+// Registro das etapas em /msxpi/user/acervo.log (reinicia quando passa de 64 KB)
+void http_log(const std::string& line);
 void http_trust_host(const std::string& host);
 
 // ---- enderecos

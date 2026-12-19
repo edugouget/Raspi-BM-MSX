@@ -12,6 +12,7 @@
 #include "kernel.h"
 #include "menu.h"
 #include "network.h"
+#include "portal.h"
 #include "sdcache.h"
 #include "textscreen.h"
 
@@ -245,6 +246,9 @@ private:
 	bool Wait(const std::string& what, uint64_t done, uint64_t total);
 	bool Fetch(const std::string& url, const std::string& what, std::string& body, HttpReply& re);
 	bool AskCert(const HttpReply& re);
+	bool CheckPortal(const std::string& url);
+	bool PortalAgain(const HttpReply& re);
+	bool netChecked = false;                       // ja vimos se a rede pede login
 	bool OpenDir(const std::string& url, bool reload = false);
 	void Home(bool reload = false);
 	void Refresh();
@@ -386,7 +390,8 @@ bool Browser::Wait(const std::string& what, uint64_t done, uint64_t total)
 		m += ": " + bytes(done);
 		if (total) m += " de " + bytes(total) + " (" + std::to_string(unsigned(done * 100 / total)) + "%)";
 		m += ", " + bytes(done * 1000 / ms) + "/s";
-	} else m += "...";
+	} else if (!http_stage().empty()) m += " (" + http_stage() + ", " + std::to_string((now - started) / 1000) + " s)...";
+	else m += "...";
 	unsigned row = scr.Rows() - 2, cols = scr.Cols();
 	Line(m, YELLOW);
 	scr.FillRow(row + 1, BLACK);
@@ -396,6 +401,26 @@ bool Browser::Wait(const std::string& what, uint64_t done, uint64_t total)
 	}
 	scr.Text(cols - 12, row + 1, std::string("Esc cancela"), CYAN, BLACK);
 	return true;
+}
+
+// Redes com portal de acesso (hotel, visitantes...): faz o login antes do primeiro uso
+bool Browser::CheckPortal(const std::string& url)
+{
+	Url u;
+	if (netChecked || !u.Parse(url) || u.host.find_first_not_of("0123456789.") == std::string::npos) return true; // servidor local
+	std::string why;
+	if (PortalCheck(scr, keys, &why) == Portal::Refused) { Status("Erro: " + why, RED); return false; }
+	netChecked = true;
+	return true;
+}
+
+// Falhou no meio do uso: a sessao do portal pode ter vencido. true = repetir
+bool Browser::PortalAgain(const HttpReply& re)
+{
+	if (re.cancelled || re.status || !netChecked) return false;
+	netChecked = false;
+	std::string why;
+	return PortalCheck(scr, keys, &why) == Portal::LoggedIn;
 }
 
 bool Browser::AskCert(const HttpReply& re)
@@ -409,11 +434,14 @@ bool Browser::AskCert(const HttpReply& re)
 bool Browser::Fetch(const std::string& url, const std::string& what, std::string& body, HttpReply& re)
 {
 	if (!NeedNet()) { re.error = msg; return false; }
+	if (!CheckPortal(url)) { re.error = msg.substr(6); return false; }
 	for (;;) {
 		started = nowMs();
 		lastDraw = 0;
 		bool ok = http_fetch(url, body, re, [&](uint64_t d, uint64_t t) { return Wait(what, d, t); });
-		if (ok || !AskCert(re)) return ok;
+		if (ok) return true;
+		if (PortalAgain(re)) continue;
+		if (!AskCert(re)) return false;
 	}
 }
 
@@ -502,7 +530,7 @@ void Browser::Enter()
 
 bool Browser::Download(Item& it, unsigned n, unsigned of)
 {
-	if (!NeedNet()) return false;
+	if (!NeedNet() || !CheckPortal(it.url)) return false;
 	f_mkdir(MSXPI_DOWNLOAD);
 	std::string path = LocalPath(it), tmp = MSXPI_DOWNLOAD "/MSXPI$$$.TMP";
 	std::string what = "Baixando " + (of > 1 ? std::to_string(n) + "/" + std::to_string(of) + " " : std::string()) + it.name.substr(0, 48);
@@ -551,7 +579,7 @@ bool Browser::Download(Item& it, unsigned n, unsigned of)
 		if (!ok) f_unlink(tmp.c_str());
 		sdcache_flush();
 		if (ok) { it.have = true; it.marked = false; return true; }
-		if (diskErr.empty() && AskCert(re)) continue;
+		if (diskErr.empty() && (PortalAgain(re) || AskCert(re))) continue;
 		if (re.cancelled) Status("Download cancelado.", YELLOW);
 		else Status("Erro em " + it.name.substr(0, 40) + ": " + (diskErr.empty() ? re.error : diskErr), RED);
 		return false;

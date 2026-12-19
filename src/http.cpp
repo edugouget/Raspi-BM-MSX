@@ -1,12 +1,13 @@
 // MSXPi - cliente HTTP/HTTPS (ver http.h)
 #include "http.h"
+#include "dns.h"
 #include "input.h"
 #include "kernel.h"
 #include "network.h"
+#include "sdcache.h"
 #include "textscreen.h"
 
 #include <circle/bcmrandom.h>
-#include <circle/net/dnsclient.h>
 #include <circle/net/in.h>
 #include <circle/net/netsubsystem.h>
 #include <circle/net/socket.h>
@@ -15,6 +16,7 @@
 #include <mbedtls/entropy_poll.h>
 #include <mbedtls/ssl.h>
 #include <mbedtls/x509_crt.h>
+#include <fatfs/ff.h>
 #include <zlib.h>
 
 #include <algorithm>
@@ -24,6 +26,8 @@
 #include <memory>
 #include <set>
 
+extern volatile unsigned msxpi_net_tx_start, msxpi_net_rounds, msxpi_net_tx_frames, msxpi_net_rx_frames; // netdevlayer.cpp (idem)
+extern int (*msxpi_tcp_connect_poll)(void); // tcpconnection.cpp (patch do Circle)
 extern "C" const unsigned char msxpi_cacert[], msxpi_cacert_end[];
 
 // numeros aleatorios do hardware do Pi para as chaves da conexao
@@ -42,6 +46,21 @@ namespace {
 
 constexpr uint64_t kTimeoutMs = 30000;   // sem receber nada
 constexpr int kMaxRedirects = 5;
+constexpr uint64_t kConnectMs = 8000;    // servidor que nao atende, por tentativa
+constexpr int kConnectTries = 2;
+
+std::string g_Stage;
+void stage(const std::string& s) { g_Stage = s; http_log(s); }
+
+std::function<bool()> g_ConnectPoll;
+int connectPoll() { return g_ConnectPoll && g_ConnectPoll() ? 1 : 0; }
+
+std::string ipText(const CIPAddress* a)
+{
+	char b[20]; const u8* p = a->Get();
+	snprintf(b, sizeof b, "%u.%u.%u.%u", p[0], p[1], p[2], p[3]);
+	return b;
+}
 
 std::set<std::string> g_Trusted;
 
@@ -84,6 +103,7 @@ public:
 
 private:
 	int RawRead(uint8_t* p, size_t n);
+	int TcpConnect(CNetSubSystem* net, const CIPAddress& ip, unsigned port, uint64_t ms);
 	bool Fail(const std::string& e) { if (re.error.empty()) re.error = e; return false; }
 	static int BioSend(void* c, const unsigned char* p, size_t n)
 	{
@@ -109,8 +129,15 @@ private:
 int Conn::RawRead(uint8_t* p, size_t n)
 {
 	if (rxPos == rxLen) {
-		uint64_t end = txt::nowMs() + kTimeoutMs;
+		uint64_t end = txt::nowMs() + kTimeoutMs, report = txt::nowMs() + 3000;
+		unsigned r0 = msxpi_net_rounds, t0 = msxpi_net_tx_frames, x0 = msxpi_net_rx_frames;
 		for (;;) {
+			if (txt::nowMs() > report) {
+				report += 5000;
+				http_log(std::string("  sem resposta; rede: ") + (msxpi_net_tx_start ? "PRESA no envio" : "livre") +
+				         ", ciclos " + std::to_string(msxpi_net_rounds - r0) + ", enviados " + std::to_string(msxpi_net_tx_frames - t0) +
+				         ", recebidos " + std::to_string(msxpi_net_rx_frames - x0));
+			}
 			int r = sock->Receive(rx, sizeof rx, MSG_DONTWAIT);
 			if (r < 0) return 0; // o outro lado fechou
 			if (r > 0) { rxPos = 0; rxLen = unsigned(r); break; }
@@ -126,18 +153,66 @@ int Conn::RawRead(uint8_t* p, size_t n)
 	return int(k);
 }
 
+// Abre sock; devolve o erro do Circle (<0) ou 0
+int Conn::TcpConnect(CNetSubSystem* net, const CIPAddress& ip, unsigned port, uint64_t ms)
+{
+	delete sock;
+	sock = new CSocket(net, IPPROTO_TCP);
+	sock->SetOptionSendTimeout(30 * 1000000);
+	uint64_t t0 = txt::nowMs();
+	unsigned tx = msxpi_net_tx_frames, rx = msxpi_net_rx_frames;
+	g_ConnectPoll = [&] {
+		msxpi_platform_poll();
+		if (rq.poll && !rq.poll(re.done, re.total)) { re.cancelled = true; return false; }
+		return txt::nowMs() - t0 < ms;
+	};
+	msxpi_tcp_connect_poll = connectPoll;
+	int r = sock->Connect(ip, u16(port));
+	msxpi_tcp_connect_poll = nullptr;
+	g_ConnectPoll = nullptr;
+	http_log("  " + ipText(&ip) + ":" + std::to_string(port) + (r >= 0 ? " atendeu" : " falhou, erro " + std::to_string(r)) +
+	         " em " + std::to_string(txt::nowMs() - t0) + " ms; quadros enviados " + std::to_string(msxpi_net_tx_frames - tx) +
+	         ", recebidos " + std::to_string(msxpi_net_rx_frames - rx) + (msxpi_net_tx_start ? ", PRESA no envio" : ""));
+	return r;
+}
+
 bool Conn::Open(const Url& u)
 {
 	CNetSubSystem* net = CNetSubSystem::Get();
 	if (!net_started() || !net || !net->IsRunning()) return Fail("a rede nao esta ligada");
 	CIPAddress ip;
-	CDNSClient dns(net);
-	if (!dns.Resolve(u.host.c_str(), &ip)) return Fail("endereco nao encontrado: " + u.host);
-	sock = new CSocket(net, IPPROTO_TCP);
-	sock->SetOptionSendTimeout(30 * 1000000);
-	if (sock->Connect(ip, u16(u.port)) < 0) return Fail("o servidor " + u.host + " nao atendeu");
+	CNetConfig* nc = net->GetConfig();
+	http_log("rede: IP " + ipText(nc->GetIPAddress()) + ", roteador " + ipText(nc->GetDefaultGateway()) + ", DNS " + ipText(nc->GetDNSServer()));
+	stage("procurando o endereco de " + u.host);
+	std::string e;
+	if (!dns_resolve(u.host, &ip, &e, [&] { return !rq.poll || rq.poll(re.done, re.total); })) {
+		if (e == "cancelado") re.cancelled = true;
+		re.noRetry = true;
+		return Fail(e);
+	}
+	uint64_t t0 = txt::nowMs();
+	int cr = -1;
+	for (int n = 1; n <= (rq.quick ? 1 : kConnectTries) && cr < 0 && !re.cancelled; n++) { // porta de saida nova a cada tentativa
+		stage("conectando a " + ipText(&ip) + ":" + std::to_string(u.port) + (n > 1 ? ", tentativa " + std::to_string(n) : ""));
+		cr = TcpConnect(net, ip, u.port, kConnectMs);
+	}
+	if (cr < 0) {
+		dns_forget(u.host);
+		re.noRetry = true;
+		if (re.cancelled) return Fail("cancelado");
+		// separa "site fora do ar" de "Pi sem saida para a internet"
+		if (rq.quick) return Fail(u.host + " nao atendeu");
+		static const u8 probe[] = {1, 1, 1, 1};
+		stage("testando a internet");
+		int pr = TcpConnect(net, CIPAddress(probe), 443, 5000);
+		if (re.cancelled) return Fail("cancelado");
+		if (pr < 0) return Fail("o Pi (" + ipText(nc->GetIPAddress()) + ") nao sai para a internet pelo roteador " + ipText(nc->GetDefaultGateway()));
+		return Fail("a internet funciona, mas " + u.host + " (" + ipText(&ip) + ") nao atendeu");
+	}
+	http_log("conectado em " + std::to_string(txt::nowMs() - t0) + " ms");
 	if (!u.https) return true;
 
+	stage("preparando a conexao segura");
 	static TlsGlobal* g = nullptr;
 	if (!g) g = new TlsGlobal;
 	if (!g->ok) return Fail("falha ao preparar o HTTPS");
@@ -154,6 +229,7 @@ bool Conn::Open(const Url& u)
 	}
 	if (r == 0) r = mbedtls_ssl_set_hostname(&ssl, u.host.c_str());
 	if (r == 0) {
+		stage("negociando a conexao segura");
 		mbedtls_ssl_set_bio(&ssl, this, BioSend, BioRecv, nullptr);
 		do r = mbedtls_ssl_handshake(&ssl);
 		while (r == MBEDTLS_ERR_SSL_WANT_READ || r == MBEDTLS_ERR_SSL_WANT_WRITE);
@@ -164,6 +240,7 @@ bool Conn::Open(const Url& u)
 		return Fail(b);
 	}
 	shaken = true;
+	http_log(std::string("conexao segura ok: ") + mbedtls_ssl_get_ciphersuite(&ssl));
 	if (mbedtls_ssl_get_verify_result(&ssl) != 0 && !g_Trusted.count(u.host)) {
 		re.badCert = true;
 		re.certHost = u.host;
@@ -174,6 +251,7 @@ bool Conn::Open(const Url& u)
 
 bool Conn::Send(const std::string& s)
 {
+	stage("esperando a resposta");
 	size_t off = 0;
 	while (off < s.size()) {
 		auto* p = reinterpret_cast<const unsigned char*>(s.data()) + off;
@@ -226,9 +304,10 @@ bool one(const HttpRequest& rq, HttpReply& re, std::string& next)
 	auto conn = std::make_unique<Conn>(rq, re);
 	if (!conn->Open(u)) return false;
 	bool defPort = u.port == (u.https ? 443u : 80u);
-	if (!conn->Send("GET " + u.path + " HTTP/1.1\r\nHost: " + u.host + (defPort ? "" : ":" + std::to_string(u.port)) +
+	if (!conn->Send((rq.isPost ? "POST " : "GET ") + u.path + " HTTP/1.1\r\nHost: " + u.host + (defPort ? "" : ":" + std::to_string(u.port)) +
 	                "\r\nUser-Agent: MSXPi/1.0\r\nAccept: */*\r\nAccept-Encoding: " + (rq.gzip ? "gzip" : "identity") +
-	                "\r\nConnection: close\r\n\r\n")) return false;
+	                (rq.isPost ? "\r\nContent-Type: application/x-www-form-urlencoded\r\nContent-Length: " + std::to_string(rq.post.size()) : "") +
+	                "\r\nConnection: close\r\n\r\n" + (rq.isPost ? rq.post : ""))) return false;
 
 	static uint8_t buf[16384]; // um pedido por vez
 	size_t pos = 0, len = 0;
@@ -268,7 +347,7 @@ bool one(const HttpRequest& rq, HttpReply& re, std::string& next)
 		next = url_resolve(re.url, next);
 		return false;
 	}
-	if (re.status != 200) {
+	if (re.status != 200 && !rq.anyStatus) {
 		const char* why = re.status == 404 ? " (nao encontrado)" : re.status == 403 ? " (acesso negado)"
 		                : re.status == 429 ? " (pedidos demais: espere um pouco)" : re.status >= 500 ? " (servidor com problema)" : "";
 		return fail("o servidor respondeu " + std::to_string(re.status) + why);
@@ -312,19 +391,42 @@ bool one(const HttpRequest& rq, HttpReply& re, std::string& next)
 
 } // namespace
 
+const std::string& http_stage() { return g_Stage; }
+
+void http_log(const std::string& line)
+{
+	char t[24];
+	uint64_t ms = txt::nowMs();
+	snprintf(t, sizeof t, "%7u.%03u ", unsigned(ms / 1000), unsigned(ms % 1000));
+	std::string l = t + line + "\n";
+	f_mkdir("/msxpi/user");
+	FIL f;
+	if (f_open(&f, "/msxpi/user/acervo.log", FA_WRITE | FA_OPEN_APPEND) != FR_OK) return;
+	if (f_size(&f) > 65536) { f_lseek(&f, 0); f_truncate(&f); }
+	UINT w = 0;
+	f_write(&f, l.data(), UINT(l.size()), &w);
+	f_close(&f);
+	sdcache_flush(); // vale mesmo se a energia for cortada logo depois
+}
+
 void http_trust_host(const std::string& host) { g_Trusted.insert(host); }
 
-bool http_get(const HttpRequest& rq, HttpReply& re)
+bool http_get(const HttpRequest& request, HttpReply& re)
 {
+	HttpRequest rq = request;
 	re = HttpReply();
 	re.url = rq.url;
 	int retries = 2;
 	for (int i = 0; i <= kMaxRedirects; ++i) {
 		std::string next;
-		if (one(rq, re, next)) return true;
+		http_log("abrindo " + re.url.substr(0, re.url.find('?'))); // a consulta pode ter dados de login
+		bool ok = one(rq, re, next);
+		g_Stage.clear();
+		http_log(ok ? "ok, " + std::to_string(re.done) + " bytes" : !next.empty() ? "redirecionado" : "ERRO: " + re.error);
+		if (ok) return true;
 		if (next.empty()) {
 			// a conexao caiu antes de qualquer resposta: espera um pouco e repete
-			if (re.status || re.cancelled || re.badCert || !retries-- || !net_started()) return false;
+			if (re.status || re.cancelled || re.badCert || re.noRetry || !retries-- || !net_started()) return false;
 			std::string same = re.url;
 			for (uint64_t end = txt::nowMs() + 1500; txt::nowMs() < end;) {
 				if (rq.poll && !rq.poll(0, 0)) { re.cancelled = true; re.error = "cancelado"; return false; }
@@ -339,6 +441,7 @@ bool http_get(const HttpRequest& rq, HttpReply& re)
 			re.error = "o servidor mandou para um endereco sem HTTPS: " + next;
 			return false;
 		}
+		if (re.status != 307 && re.status != 308) { rq.isPost = false; rq.post.clear(); } // formulario aceito: segue com GET
 		std::string keep = next;
 		re = HttpReply();
 		re.url = keep;

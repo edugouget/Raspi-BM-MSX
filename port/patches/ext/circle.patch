@@ -252,11 +252,58 @@ index 7a42469..29f51c0 100644
  		wlinit(edev, ctlr);
  		ctlr->edev = edev;
  	}
+diff --git a/lib/net/netdevlayer.cpp b/lib/net/netdevlayer.cpp
+index b706b83..ee7d2ff 100644
+--- a/lib/net/netdevlayer.cpp
++++ b/lib/net/netdevlayer.cpp
+@@ -99,8 +99,13 @@ boolean CNetDeviceLayer::Initialize (boolean bWaitForActivate)
+ 	return TRUE;
+ }
+ 
++// MSXPi: para o log de src/http.cpp saber se a placa de rede parou no envio
++volatile unsigned msxpi_net_tx_start = 0;	// ticks do envio em andamento (0 = nenhum)
++volatile unsigned msxpi_net_rounds = 0, msxpi_net_tx_frames = 0, msxpi_net_rx_frames = 0;
++
+ void CNetDeviceLayer::Process (void)
+ {
++	msxpi_net_rounds++;
+ 	if (m_pDevice == 0)
+ 	{
+ 		m_pDevice = CNetDevice::GetNetDevice (m_DeviceType);
+@@ -140,7 +145,11 @@ void CNetDeviceLayer::Process (void)
+ 			}
+ 		}
+ 
+-		if (!m_pDevice->SendFrame (pBuffer, nLength))
++		msxpi_net_tx_start = CTimer::Get ()->GetTicks () | 1;
++		boolean bSent = m_pDevice->SendFrame (pBuffer, nLength);
++		msxpi_net_tx_start = 0;
++		msxpi_net_tx_frames++;
++		if (!bSent)
+ 		{
+ 			CLogger::Get ()->Write (FromNetDev, LogWarning, "Frame dropped");
+ 
+@@ -159,6 +168,7 @@ void CNetDeviceLayer::Process (void)
+ 		m_pRxBuffer->RemoveTrailer (FRAME_BUFFER_SIZE - nLength);
+ 
+ 		m_RxQueue.Enqueue (m_pRxBuffer);
++		msxpi_net_rx_frames++;
+ 
+ 		m_pRxBuffer = new CNetBuffer (CNetBuffer::Receive, FRAME_BUFFER_SIZE);
+ 		assert (m_pRxBuffer != 0);
 diff --git a/lib/net/tcpconnection.cpp b/lib/net/tcpconnection.cpp
-index aa934cb..413846a 100644
+index aa934cb..242ecfa 100644
 --- a/lib/net/tcpconnection.cpp
 +++ b/lib/net/tcpconnection.cpp
-@@ -47,7 +47,7 @@
+@@ -31,6 +31,7 @@
+ #include <circle/net/tcpconnection.h>
+ #include <circle/net/sizes.h>
+ #include <circle/net/error.h>
++#include <circle/bcmrandom.h>
+ #include <circle/macros.h>
+ #include <circle/util.h>
+ #include <circle/logger.h>
+@@ -47,7 +48,7 @@
  #define TCP_MSS_S			(ETH_MAX_LEN - ETH_HEADER_LEN - IP_HEADER_LEN)
  
  #define TCP_CONFIG_MSS			(TCP_MSS_R - TCP_HEADER_LEN)
@@ -265,3 +312,86 @@ index aa934cb..413846a 100644
  
  #define TCP_CONFIG_TX_THRESHOLD		0x10000	// TX stops, if this number of bytes is queued
  #define TCP_CONFIG_RX_THRESHOLD		0x10000	// kicks RX, if this number of bytes is queued
+@@ -276,6 +277,8 @@ const char *CTCPConnection::GetStateName (void) const
+ 	return s_pStateName[m_State];
+ }
+ 
++int (*msxpi_tcp_connect_poll) (void) = 0;	// MSXPi: 0 = desistir da conexao (ver src/http.cpp)
++
+ int CTCPConnection::Connect (void)
+ {
+ 	if (m_nErrno < 0)
+@@ -287,6 +290,24 @@ int CTCPConnection::Connect (void)
+ 	{
+ 	case TCPStateSynSent:
+ 	case TCPStateSynReceived:
++		if (msxpi_tcp_connect_poll != 0)
++		{	// MSXPi: espera em fatias, para a tela nao congelar e poder desistir
++			while (   m_nErrno >= 0
++			       && (   m_State == TCPStateSynSent
++				   || m_State == TCPStateSynReceived))
++			{
++				m_Event.Clear ();
++				m_Event.WaitWithTimeout (50000);
++
++				if (!(*msxpi_tcp_connect_poll) ())
++				{
++					StopTimer (TCPTimerRetransmission);
++					NEW_STATE (TCPStateClosed);
++					m_nErrno = -NET_ERROR_CONNECTION_TIMED_OUT;
++				}
++			}
++			break;
++		}
+ 		m_Event.Clear ();
+ 		m_Event.Wait ();
+ 		break;
+@@ -1828,8 +1849,17 @@ void CTCPConnection::ScanOptions (TTCPHeader *pHeader)
+ 
+ u32 CTCPConnection::CalculateISN (void)
+ {
++	// MSXPi: sem relogio, o numero inicial se repetia a cada boot
++	static u32 s_nRandom = 0;
++	if (s_nRandom == 0)
++	{
++		CBcmRandomNumberGenerator Random;
++		s_nRandom = Random.GetNumber () | 1;
++	}
++
+ 	assert (m_pTimer != 0);
+-	return   (  m_pTimer->GetTime () * HZ
++	return   s_nRandom
++	       + (  m_pTimer->GetTime () * HZ
+ 	          + m_pTimer->GetTicks () % HZ)
+ 	       * (TCP_MAX_WINDOW / TCP_QUIET_TIME / HZ);
+ }
+diff --git a/lib/net/transportlayer.cpp b/lib/net/transportlayer.cpp
+index 453d01c..2a1191a 100644
+--- a/lib/net/transportlayer.cpp
++++ b/lib/net/transportlayer.cpp
+@@ -25,10 +25,11 @@
+ #include <circle/string.h>
+ #include <circle/macros.h>
+ #include <circle/util.h>
++#include <circle/bcmrandom.h>
+ #include <assert.h>
+ 
+-#define OWN_PORT_MIN	60000
+-#define OWN_PORT_MAX	60999
++#define OWN_PORT_MIN	49152		// MSXPi: era 60000-60999
++#define OWN_PORT_MAX	65000
+ 
+ CTransportLayer::CTransportLayer (CNetConfig *pNetConfig, CNetworkLayer *pNetworkLayer)
+ :	m_pNetConfig (pNetConfig),
+@@ -39,6 +40,11 @@ CTransportLayer::CTransportLayer (CNetConfig *pNetConfig, CNetworkLayer *pNetwor
+ {
+ 	assert (m_pNetConfig != 0);
+ 	assert (m_pNetworkLayer != 0);
++
++	// MSXPi: porta inicial sorteada. Repetir as mesmas portas a cada boot faz
++	// firewalls confundirem a conexao nova com a do boot anterior.
++	CBcmRandomNumberGenerator Random;
++	m_nOwnPort = OWN_PORT_MIN + Random.GetNumber () % (OWN_PORT_MAX - OWN_PORT_MIN);
+ }
+ 
+ CTransportLayer::~CTransportLayer (void)

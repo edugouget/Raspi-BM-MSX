@@ -32,6 +32,7 @@ int  net_wifi_wrong_key();               // >0: o roteador recusou a senha
 bool net_wifi_connected();
 bool net_wifi_chip_up();
 std::string net_wifi_ssid();
+std::string net_mac(); // "B8:27:EB:..." da placa em uso
 void net_wifi_off();                     // desconecta e desliga o radio (W liga de novo)
 bool net_wifi_is_off();
 

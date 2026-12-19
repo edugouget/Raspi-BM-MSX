@@ -90,18 +90,18 @@ bool CKernel::Initialize()
 	}
 	m_Logger.Write(FromKernel, LogNotice, "Tela %ux%u pitch %u (modo HDMI %ux%u)", m_pFrameBuffer->GetWidth(), m_pFrameBuffer->GetHeight(), m_pFrameBuffer->GetPitch(), dw, dh);
 	memset(reinterpret_cast<void*>(uintptr_t(m_pFrameBuffer->GetBuffer())), 0, m_pFrameBuffer->GetSize());
-	StatusText("MSXPi", "Iniciando USB...");
+	StatusText(MSXPI_TITLE, "Starting USB...");
 
 	// stdio do newlib: stdout/stderr do openMSX vao para a serial
 	if (m_Console.Initialize()) CGlueStdioInit(m_Console);
 
-	BootStep("cartao SD");
+	BootStep("SD card");
 	if (m_EMMC.Initialize()) {
 		m_bSDMounted = f_mount(&m_SDFileSystem, "SD:", 1) == FR_OK;
 	}
 
 	m_nStage = 4; // USB
-	BootStep("iniciando controlador USB");
+	BootStep("starting USB controller");
 	if (!m_USBHCI.Initialize()) {
 		m_Logger.Write(FromKernel, LogError, "USB indisponivel");
 		return false;
@@ -115,7 +115,7 @@ bool CKernel::Initialize()
 		f_chdrive("SD:");
 		m_bDataMounted = true;
 	} else {
-		StatusText("MSXPi", "Procurando pendrive (exFAT/FAT)...");
+		StatusText(MSXPI_TITLE, "Looking for a USB drive (exFAT/FAT)...");
 		m_bUSBMounted = MountStorage(6000);
 		if (m_bUSBMounted) {
 			f_chdrive("USB:");
@@ -126,7 +126,7 @@ bool CKernel::Initialize()
 			if (m_bSDMounted) f_chdrive("SD:");
 		}
 	}
-	BootStep("selecionando a pasta /msxpi");
+	BootStep("selecting the /msxpi folder");
 	f_chdir("/");
 	m_nStage = 0;
 
@@ -136,13 +136,13 @@ bool CKernel::Initialize()
 	sdcache_install();
 	// StorageSelfTest();
 	(void)DiskReadHook;
-	BootStep("lendo /msxpi/msxpi.ini");
+	BootStep("reading /msxpi/msxpi.ini");
 	m_Config.Load(MSXPI_INI);
 	setenv("HOME", MSXPI_USER, 1);
 	setenv("OPENMSX_HOME", MSXPI_USER, 1);
 	setenv("OPENMSX_SYSTEM_DATA", MSXPI_SHARE, 1);
 	setenv("OPENMSX_USER_DATA", MSXPI_USER "/share", 1);
-	BootStep("criando a pasta do usuario");
+	BootStep("creating the user folder");
 	f_mkdir(MSXPI_USER);
 	f_mkdir(MSXPI_USER "/share");
 
@@ -150,12 +150,12 @@ bool CKernel::Initialize()
 	sdcache_enable(m_Config.sdcache != "off");
 	msxpi_input_configure(m_Config.keyboard == "us" ? 0 : 1,
 	                      msxpi_scancode_from_name(m_Config.menuKey.c_str()));
-	BootStep("procurando teclado/mouse");
+	BootStep("looking for keyboard/mouse");
 	m_nLastPoll = 0;
 	PollDevices();
 	if (!m_pKeyboard) m_Logger.Write(FromKernel, LogWarning, "Nenhum teclado USB encontrado ainda");
 	if (m_bDataMounted && m_Config.network != "off" && !m_Config.network.empty()) {
-		BootStep(m_Config.network == "wifi" ? "ligando o Wi-Fi" : "ligando a rede");
+		BootStep(m_Config.network == "wifi" ? "starting Wi-Fi" : "starting the network");
 		std::string err;
 		if (!net_start(m_Config, &err) || !err.empty())
 			m_Logger.Write(FromKernel, LogWarning, "rede: %s", err.c_str());
@@ -264,10 +264,10 @@ bool CKernel::MountStorage(unsigned nTimeoutMs)
 {
 	unsigned start = m_Timer.GetClockTicks();
 	while (true) {
-		BootStep("aguardando pendrive USB");
+		BootStep("waiting for a USB drive");
 		m_USBHCI.UpdatePlugAndPlay();
 		if (m_DeviceNameService.GetDevice("umsd1", TRUE)) {
-			BootStep("montando o pendrive");
+			BootStep("mounting the USB drive");
 			FRESULT r = f_mount(&m_USBFileSystem, "USB:", 1);
 			if (r == FR_OK) {
 				m_Logger.Write(FromKernel, LogNotice, "Pendrive montado");

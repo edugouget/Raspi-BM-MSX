@@ -303,7 +303,7 @@ MenuResult errorMenu(const std::string& msg)
 {
 	CKernel::Get()->BootStepsDone();
 	CKernel::Get()->StopWatchdog();
-	CKernel::Get()->StatusText("Erro ao iniciar o emulador", "Abrindo o menu...");
+	CKernel::Get()->StatusText("Error starting the emulator", "Opening the menu...");
 	Host host(nullptr);
 	return RunMenu(host, msg);
 }
@@ -316,26 +316,26 @@ bool EmulatorMain()
 {
 	auto& cfg = CKernel::Get()->Config();
 	if (!CKernel::Get()->StorageMounted()) {
-		CKernel::Get()->StatusText("Pasta /msxpi nao encontrada",
-			"Copie a pasta msxpi para o cartao SD");
+		CKernel::Get()->StatusText("/msxpi folder not found",
+			"Copy the msxpi folder to the SD card");
 	} else {
-		CKernel::Get()->StatusText("MSXPi", ("Iniciando " + (cfg.machine.empty() ? std::string("maquina padrao") : cfg.machine)).c_str());
+		CKernel::Get()->StatusText(MSXPI_TITLE, ("Starting " + (cfg.machine.empty() ? std::string("default machine") : cfg.machine)).c_str());
 	}
 
 	std::string error;
 	try {
 		Thread::setMainThread();
-		CKernel::Get()->BootStep("openMSX: iniciando");
+		CKernel::Get()->BootStep("openMSX: starting");
 		Reactor reactor;
 		auto args = buildArgs(cfg);
 		std::vector<char*> argv;
 		for (auto& s : args) argv.push_back(s.data());
-		CKernel::Get()->BootStep("openMSX: carregando a maquina");
+		CKernel::Get()->BootStep("openMSX: loading the machine");
 		CommandLineParser parser(reactor);
 		parser.parse(std::span<char*>(argv.data(), argv.size()));
 		reactor.getGlobalCliComm().addListener(std::make_unique<OverlayListener>());
 
-		CKernel::Get()->BootStep("openMSX: scripts de inicio");
+		CKernel::Get()->BootStep("openMSX: startup scripts");
 		reactor.runStartupScripts(parser);
 		auto& display = reactor.getDisplay();
 		auto& render = display.getRenderSettings().getRendererSetting();
@@ -344,7 +344,7 @@ bool EmulatorMain()
 			reactor.getEventDistributor().deliverEvents();
 		}
 		if (parser.getParseStatus() == CommandLineParser::Status::RUN) {
-			CKernel::Get()->BootStep("openMSX: ligando a maquina");
+			CKernel::Get()->BootStep("openMSX: powering on the machine");
 			reactor.powerOn();
 		}
 		CKernel::Get()->BootStepsDone();

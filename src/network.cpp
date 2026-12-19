@@ -7,6 +7,7 @@
 // acesso ao cartao cede a CPU no meio (NO_BUSY_WAIT desligado), entao o FatFs
 // nunca e reentrado.
 #include "network.h"
+#include "dns.h"
 #include "config.h"
 #include "kernel.h"
 #include "input.h"
@@ -669,6 +670,7 @@ bool ensureNet(bool wifi, const MSXPiConfig& cfg, std::string* err)
 	g_Net = new CNetSubSystem(g_Static ? ip : nullptr, g_Static ? mask : nullptr, g_Static ? gw : nullptr,
 	                          g_Static ? dns : nullptr, "msxpi", wifi ? NetDeviceTypeWLAN : NetDeviceTypeEthernet);
 	g_Wifi = wifi;
+	dns_set_preferred(cfg.dns);
 	g_WebPassword = cfg.webPassword;
 	if (!g_Net->Initialize(FALSE)) { if (err) *err = "nao foi possivel iniciar a rede"; return false; }
 	new HttpListener;
@@ -858,6 +860,15 @@ bool net_sleep_us(unsigned us)
 	if (!g_Sched || CurrentExecutionLevel() != TASK_LEVEL) return false;
 	g_Sched->usSleep(us);
 	return true;
+}
+
+std::string net_mac()
+{
+	CNetDevice* dev = CNetDevice::GetNetDevice(g_Wifi ? NetDeviceTypeWLAN : NetDeviceTypeEthernet);
+	if (!dev || !dev->GetMACAddress()) return "?";
+	CString s;
+	dev->GetMACAddress()->Format(&s);
+	return static_cast<const char*>(s);
 }
 
 std::string net_url()

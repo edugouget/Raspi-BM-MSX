@@ -22,7 +22,7 @@ OMSX_DIRS := . cassette commands config console cpu debugger events fdc file ide
 
 OBJS = src/main.o src/kernel.o src/platform.o src/config.o src/emulator.o src/menu.o src/overlay.o src/console.o src/sdcache.o \
        src/textscreen.o src/editor.o src/filemanager.o src/dskimage.o src/network.o \
-       src/http.o src/acervo.o src/zipfile.o port/mbedtls/cacert.o \
+       src/http.o src/dns.o src/portal.o src/acervo.o src/zipfile.o port/mbedtls/cacert.o \
        port/sdlshim/sdlshim.o port/minitcl/minitcl.o port/minizlib/minizlib.o
 
 OMSX_LIB  := $(ROOT)/build/libopenmsx.a
