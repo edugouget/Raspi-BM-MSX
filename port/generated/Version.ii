@@ -1,0 +1,5 @@
+// Gerado para MSXPi
+const bool Version::RELEASE = false;
+const char* const Version::VERSION = "MSXPi";
+const char* const Version::REVISION = "openmsx-6f9fe72";
+const char* const Version::COPYRIGHT = "Copyright 2001-2026 openMSX developers; MSXPi bare-metal port";

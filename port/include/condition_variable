@@ -1,0 +1,4 @@
+// MSXPi: wrapper de <condition_variable> (libstdc++ sem gthreads) - veja msxpi_sync.hh
+#pragma once
+#include_next <condition_variable>
+#include "msxpi_sync.hh"

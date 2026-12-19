@@ -1,0 +1,18 @@
+# baixados (ver tools/setup-ext.sh e README, secao 3)
+/ext/
+/toolchain/
+
+# gerados
+/build/
+/sdcard/
+/pendrive/
+/kernel8.*
+*.o
+*.d
+*.a
+__pycache__/
+
+# pessoais: ROMs, discos, estados e logs
+*.rom
+*.log
+/msxpi.ini

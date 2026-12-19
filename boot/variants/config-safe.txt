@@ -1,0 +1,13 @@
+# MSXPi - modo de seguranca: 640x480 sem som pelo HDMI (modo DVI), sinal reforcado
+arm_64bit=1
+kernel=kernel8.img
+kernel_address=0x80000
+initial_turbo=0
+gpu_mem=64
+arm_freq=1400
+# o emulador escolhe o framebuffer (320 linhas, largura pela proporcao do modo HDMI)
+# e a GPU escala para a tela; nao fixe framebuffer_width/height aqui
+disable_overscan=1
+hdmi_force_hotplug=1
+config_hdmi_boost=4
+hdmi_safe=1

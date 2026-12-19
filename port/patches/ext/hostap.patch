@@ -1,0 +1,180 @@
+diff --git a/wpa_supplicant/events.c b/wpa_supplicant/events.c
+index 27ab573..a72e8e8 100644
+--- a/wpa_supplicant/events.c
++++ b/wpa_supplicant/events.c
+@@ -4559,6 +4559,12 @@ static void wpa_supplicant_event_disassoc_finish(struct wpa_supplicant *wpa_s,
+ 	if (could_be_psk_mismatch(wpa_s, reason_code, locally_generated)) {
+ 		wpa_msg(wpa_s, MSG_INFO, "WPA: 4-Way Handshake failed - "
+ 			"pre-shared key may be incorrect");
++		{	/* MSXPi: avisa a tela de rede que a senha parece errada */
++			extern int msxpi_wpa_wrong_key;
++			extern int msxpi_wpa_count_wrong_key(int locally_generated);
++			if (msxpi_wpa_count_wrong_key(locally_generated))
++				msxpi_wpa_wrong_key++;
++		}
+ 		if (wpas_p2p_4way_hs_failed(wpa_s) > 0)
+ 			return; /* P2P group removed */
+ 		wpas_auth_failed(wpa_s, "WRONG_KEY", wpa_s->pending_bssid);
+diff --git a/wpa_supplicant/main_circle.cpp b/wpa_supplicant/main_circle.cpp
+index 5543370..f3f9457 100644
+--- a/wpa_supplicant/main_circle.cpp
++++ b/wpa_supplicant/main_circle.cpp
+@@ -20,11 +20,29 @@ extern "C" {
+ 
+ #include "common.h"
+ #include "wpa_supplicant_i.h"
++#include "bss.h"
++#include "scan.h"
++#include "utils/eloop.h"
++#include "common/wpa_common.h"
++#include "common/ieee802_11_defs.h"
+ 
+ }
+ 
+ static struct wpa_global *global = NULL;
+ 
++// MSXPi: estado para a tela de rede
++extern "C" int msxpi_wpa_wrong_key;
++int msxpi_wpa_wrong_key = 0;
++
++int wpa_supplicant_state (void)	// enum wpa_states, -1 se nao estiver rodando
++{
++	if (   global == NULL
++	    || global->ifaces == NULL)
++		return -1;
++
++	return global->ifaces->wpa_state;
++}
++
+ int wpa_supplicant_is_connected (void)
+ {
+ 	if (   global == NULL
+@@ -34,6 +52,128 @@ int wpa_supplicant_is_connected (void)
+ 	return global->ifaces->wpa_state == WPA_COMPLETED;
+ }
+ 
++int wpa_supplicant_current_ssid (char *buf, int size)	// rede atual (ou em tentativa)
++{
++	if (   global == NULL
++	    || global->ifaces == NULL
++	    || global->ifaces->current_ssid == NULL
++	    || size <= 0)
++		return 0;
++
++	struct wpa_ssid *ssid = global->ifaces->current_ssid;
++	int n = (int) ssid->ssid_len < size - 1 ? (int) ssid->ssid_len : size - 1;
++	memcpy (buf, ssid->ssid, n);
++	buf[n] = '\0';
++	return n;
++}
++
++// MSXPi: pedidos da tela de rede. Sao executados dentro do laco do wpa_supplicant
++// (eloop), nunca a partir de outra tarefa, para nao mexer nas estruturas dele
++// no meio de uma operacao.
++enum { MSXPI_REQ_SCAN = 1, MSXPI_REQ_RECONFIGURE = 2, MSXPI_REQ_DISCONNECT = 4 };
++static int msxpi_req = 0;
++
++// Quedas provocadas por nos (trocar de rede, desligar) no meio da conferencia
++// da senha nao sao "senha errada": ignora as que chegam ate 5 s depois do pedido.
++static struct os_reltime msxpi_req_time;
++
++extern "C" int msxpi_wpa_count_wrong_key (int locally_generated)
++{
++	if (locally_generated)
++		return 0;
++	if (global != NULL && global->ifaces != NULL && global->ifaces->disconnected)
++		return 0;
++	struct os_reltime now;
++	os_get_reltime (&now);
++	if (msxpi_req_time.sec != 0 && !os_reltime_expired (&now, &msxpi_req_time, 5))
++		return 0;
++	return 1;
++}
++
++static void msxpi_req_handler (void *eloop_ctx, void *timeout_ctx)
++{
++	int req = msxpi_req;
++	msxpi_req = 0;
++	if (req & (MSXPI_REQ_RECONFIGURE | MSXPI_REQ_DISCONNECT))
++	{
++		os_get_reltime (&msxpi_req_time);
++		msxpi_wpa_wrong_key = 0;
++	}
++	if (global == NULL || global->ifaces == NULL)
++		return;
++	struct wpa_supplicant *wpa_s = global->ifaces;
++
++	if (req & MSXPI_REQ_DISCONNECT)
++		wpas_request_disconnection (wpa_s);
++
++	if (req & MSXPI_REQ_RECONFIGURE)
++	{
++		msxpi_wpa_wrong_key = 0;
++		wpa_supplicant_reload_configuration (wpa_s);
++		wpas_request_connection (wpa_s);
++	}
++
++	if (req & MSXPI_REQ_SCAN)
++	{
++		wpa_s->scan_req = wpa_supplicant::MANUAL_SCAN_REQ;
++		wpa_supplicant_req_scan (wpa_s, 0, 0);
++	}
++}
++
++int wpa_supplicant_msxpi_request (int req)	// 0 se o wpa_supplicant nao estiver rodando
++{
++	if (global == NULL || global->ifaces == NULL)
++		return 0;
++	if (msxpi_req == 0)
++		eloop_register_timeout (0, 0, msxpi_req_handler, NULL, NULL);
++	msxpi_req |= req;
++	return 1;
++}
++
++// contador que muda a cada busca concluida (para saber se ha resultado novo)
++unsigned wpa_supplicant_scan_seq (void)
++{
++	if (global == NULL || global->ifaces == NULL)
++		return 0;
++	struct os_reltime *t = &global->ifaces->last_scan;
++	return (unsigned) (t->sec * 1000 + t->usec / 1000);
++}
++
++struct msxpi_ap { char ssid[33]; int level; int freq; int sec; };	// sec: 0 aberta, 1 WEP, 2 WPA, 3 WPA2, 4 WPA2/WPA3, 5 so WPA3
++
++int wpa_supplicant_scan_results (struct msxpi_ap *out, int max)
++{
++	if (global == NULL || global->ifaces == NULL)
++		return 0;
++	struct wpa_supplicant *wpa_s = global->ifaces;
++	int n = 0;
++	struct wpa_bss *bss;
++	dl_list_for_each (bss, &wpa_s->bss, struct wpa_bss, list)
++	{
++		if (n >= max)
++			break;
++		if (bss->ssid_len == 0 || bss->ssid[0] == 0)
++			continue;
++		struct msxpi_ap *a = &out[n++];
++		memcpy (a->ssid, bss->ssid, bss->ssid_len);
++		a->ssid[bss->ssid_len] = 0;
++		a->level = bss->level;
++		a->freq = bss->freq;
++		a->sec = (bss->caps & IEEE80211_CAP_PRIVACY) ? 1 : 0;
++		const u8 *ie = wpa_bss_get_ie (bss, WLAN_EID_RSN);
++		struct wpa_ie_data d;
++		if (ie != NULL && wpa_parse_wpa_ie_rsn (ie, 2 + ie[1], &d) == 0)
++		{
++			int psk = (d.key_mgmt & (WPA_KEY_MGMT_PSK | WPA_KEY_MGMT_PSK_SHA256)) != 0;
++			int sae = (d.key_mgmt & WPA_KEY_MGMT_SAE) != 0;
++			a->sec = psk && sae ? 4 : sae ? 5 : 3;
++		}
++		else if (wpa_bss_get_vendor_ie (bss, WPA_IE_VENDOR_TYPE) != NULL)
++			a->sec = 2;
++	}
++	return n;
++}
++
+ int wpa_supplicant_main (const char *confname)
+ {
+ 	struct wpa_interface iface;

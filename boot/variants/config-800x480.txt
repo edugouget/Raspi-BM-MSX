@@ -1,0 +1,16 @@
+# MSXPi - modo 800x480 60 Hz (LCDs 4"/5"/7" e algumas de 3,5")
+arm_64bit=1
+kernel=kernel8.img
+kernel_address=0x80000
+initial_turbo=0
+gpu_mem=64
+arm_freq=1400
+# o emulador escolhe o framebuffer (320 linhas, largura pela proporcao do modo HDMI)
+# e a GPU escala para a tela; nao fixe framebuffer_width/height aqui
+disable_overscan=1
+hdmi_force_hotplug=1
+config_hdmi_boost=7
+hdmi_group=2
+hdmi_mode=87
+hdmi_cvt=800 480 60 6 0 0 0
+hdmi_drive=2

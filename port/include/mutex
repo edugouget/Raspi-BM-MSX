@@ -1,0 +1,4 @@
+// MSXPi: wrapper de <mutex> (libstdc++ sem gthreads) - veja msxpi_sync.hh
+#pragma once
+#include_next <mutex>
+#include "msxpi_sync.hh"

@@ -1,0 +1,17 @@
+# MSXPi - Raspberry Pi 3B+ (AArch64)
+# Modo HDMI automatico: o Pi usa o modo que a tela informa (EDID).
+# Se a tela continuar sem imagem, troque este arquivo por um dos config-*.txt
+# (renomeie o escolhido para config.txt).
+# Atencao: o firmware nao aceita comentario no fim de uma linha de configuracao.
+arm_64bit=1
+kernel=kernel8.img
+kernel_address=0x80000
+initial_turbo=0
+gpu_mem=64
+arm_freq=1400
+# o emulador escolhe o framebuffer (320 linhas, largura pela proporcao do modo HDMI)
+# e a GPU escala para a tela; nao fixe framebuffer_width/height aqui
+disable_overscan=1
+hdmi_force_hotplug=1
+config_hdmi_boost=7
+hdmi_drive=2

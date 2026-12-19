@@ -1,0 +1,15 @@
+# MSXPi - modo VGA 640x480 60 Hz (aceito pela maioria das telas HDMI pequenas)
+arm_64bit=1
+kernel=kernel8.img
+kernel_address=0x80000
+initial_turbo=0
+gpu_mem=64
+arm_freq=1400
+# o emulador escolhe o framebuffer (320 linhas, largura pela proporcao do modo HDMI)
+# e a GPU escala para a tela; nao fixe framebuffer_width/height aqui
+disable_overscan=1
+hdmi_force_hotplug=1
+config_hdmi_boost=7
+hdmi_group=1
+hdmi_mode=1
+hdmi_drive=2

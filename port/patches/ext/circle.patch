@@ -1,0 +1,267 @@
+diff --git a/addon/fatfs/diskio.cpp b/addon/fatfs/diskio.cpp
+index 086bfdb..cb009ff 100644
+--- a/addon/fatfs/diskio.cpp
++++ b/addon/fatfs/diskio.cpp
+@@ -25,6 +25,14 @@
+ /* Static Data                                                           */
+ /*-----------------------------------------------------------------------*/
+ 
++#define IMAGE_DRIVE		7	/* MSXPi: a partir desta, imagens .dsk (src/dskimage.cpp) */
++
++extern "C" {
++int msxpi_image_status (unsigned char pdrv) __attribute__ ((weak));
++int msxpi_image_read (unsigned char pdrv, unsigned char *buf, unsigned long long sector, unsigned count) __attribute__ ((weak));
++int msxpi_image_write (unsigned char pdrv, const unsigned char *buf, unsigned long long sector, unsigned count) __attribute__ ((weak));
++}
++
+ static const char *s_pVolumeName[FF_VOLUMES] =
+ {
+ 	"emmc1",
+@@ -38,6 +46,16 @@ static const char *s_pVolumeName[FF_VOLUMES] =
+ 
+ static CDevice *s_pVolume[FF_VOLUMES] = {0};
+ 
++/* MSXPi: gancho de diagnostico chamado em cada leitura (fase 0 = antes, 1 = ok, 2 = erro) */
++extern "C" { void (*fatfs_disk_read_hook) (unsigned char pdrv, unsigned long long sector, unsigned count, int phase) = 0; }
++
++/* MSXPi: cache de setores (src/sdcache.cpp); devolvem 0 = ok */
++extern "C" {
++int (*fatfs_cache_read) (unsigned char pdrv, CDevice *dev, unsigned char *buf, unsigned long long sector, unsigned count) = 0;
++int (*fatfs_cache_write) (unsigned char pdrv, CDevice *dev, const unsigned char *buf, unsigned long long sector, unsigned count) = 0;
++int (*fatfs_cache_sync) (unsigned char pdrv) = 0;
++}
++
+ static u8 *s_pBuffer = 0;
+ static unsigned s_nBufferSize = 0;
+ 
+@@ -65,6 +83,11 @@ DSTATUS disk_status (
+ 	BYTE pdrv		/* Physical drive nmuber to identify the drive */
+ )
+ {
++	if (pdrv >= IMAGE_DRIVE && pdrv < FF_VOLUMES)
++	{
++		return msxpi_image_status ? (DSTATUS) msxpi_image_status (pdrv) : STA_NOINIT;
++	}
++
+ 	if (   pdrv < FF_VOLUMES
+ 	    && s_pVolume[pdrv] != 0)
+ 	{
+@@ -84,6 +107,11 @@ DSTATUS disk_initialize (
+ 	BYTE pdrv				/* Physical drive nmuber to identify the drive */
+ )
+ {
++	if (pdrv >= IMAGE_DRIVE && pdrv < FF_VOLUMES)
++	{
++		return msxpi_image_status ? (DSTATUS) msxpi_image_status (pdrv) : STA_NOINIT;
++	}
++
+ 	if (pdrv >= FF_VOLUMES)
+ 	{
+ 		return STA_NOINIT;
+@@ -113,6 +141,11 @@ DRESULT disk_read (
+ 	UINT count		/* Number of sectors to read */
+ )
+ {
++	if (pdrv >= IMAGE_DRIVE && pdrv < FF_VOLUMES)
++	{
++		return msxpi_image_read && !msxpi_image_read (pdrv, buff, sector, count) ? RES_OK : RES_ERROR;
++	}
++
+ 	if (pdrv >= FF_VOLUMES)
+ 	{
+ 		return RES_PARERR;
+@@ -124,6 +157,14 @@ DRESULT disk_read (
+ 		return RES_NOTRDY;
+ 	}
+ 
++	if (fatfs_cache_read)
++	{
++		if (fatfs_disk_read_hook) (*fatfs_disk_read_hook) (pdrv, sector, count, 0);
++		int r = (*fatfs_cache_read) (pdrv, pDevice, buff, sector, count);
++		if (fatfs_disk_read_hook) (*fatfs_disk_read_hook) (pdrv, sector, count, r ? 2 : 1);
++		return r ? RES_ERROR : RES_OK;
++	}
++
+ 	/* Ensure that the transfer buffer is word aligned */
+ 	BYTE *pBuffer = buff;
+ 	unsigned nSize = count * SECTOR_SIZE;
+@@ -142,14 +183,18 @@ DRESULT disk_read (
+ 		pBuffer = s_pBuffer;
+ 	}
+ 
++	if (fatfs_disk_read_hook) (*fatfs_disk_read_hook) (pdrv, sector, count, 0);
++
+ 	QWORD offset = sector;
+ 	offset *= SECTOR_SIZE;
+ 	pDevice->Seek (offset);
+ 
+ 	if (pDevice->Read (pBuffer, nSize) < 0)
+ 	{
++		if (fatfs_disk_read_hook) (*fatfs_disk_read_hook) (pdrv, sector, count, 2);
+ 		return RES_ERROR;
+ 	}
++	if (fatfs_disk_read_hook) (*fatfs_disk_read_hook) (pdrv, sector, count, 1);
+ 
+ 	if (pBuffer != buff)
+ 	{
+@@ -174,6 +219,11 @@ DRESULT disk_write (
+ 	UINT count			/* Number of sectors to write */
+ )
+ {
++	if (pdrv >= IMAGE_DRIVE && pdrv < FF_VOLUMES)
++	{
++		return msxpi_image_write && !msxpi_image_write (pdrv, buff, sector, count) ? RES_OK : RES_ERROR;
++	}
++
+ 	if (pdrv >= FF_VOLUMES)
+ 	{
+ 		return RES_PARERR;
+@@ -185,6 +235,14 @@ DRESULT disk_write (
+ 		return RES_NOTRDY;
+ 	}
+ 
++	if (fatfs_cache_write)
++	{
++		if (fatfs_disk_read_hook) (*fatfs_disk_read_hook) (pdrv, sector, count, 3);
++		int r = (*fatfs_cache_write) (pdrv, pDevice, buff, sector, count);
++		if (r && fatfs_disk_read_hook) (*fatfs_disk_read_hook) (pdrv, sector, count, 2);
++		return r ? RES_ERROR : RES_OK;
++	}
++
+ 	/* Ensure that the transfer buffer is word aligned */
+ 	const BYTE *pBuffer = buff;
+ 	unsigned nSize = count * SECTOR_SIZE;
+@@ -209,8 +267,10 @@ DRESULT disk_write (
+ 	offset *= SECTOR_SIZE;
+ 	pDevice->Seek (offset);
+ 
++	if (fatfs_disk_read_hook) (*fatfs_disk_read_hook) (pdrv, sector, count, 3);
+ 	if (pDevice->Write (pBuffer, nSize) < 0)
+ 	{
++		if (fatfs_disk_read_hook) (*fatfs_disk_read_hook) (pdrv, sector, count, 2);
+ 		return RES_ERROR;
+ 	}
+ 
+@@ -230,6 +290,11 @@ DRESULT disk_ioctl (
+ 	void *buff		/* Buffer to send/receive control data */
+ )
+ {
++	if (pdrv >= IMAGE_DRIVE && pdrv < FF_VOLUMES)
++	{
++		return cmd == CTRL_SYNC ? RES_OK : RES_PARERR;	/* gravacao direta no arquivo da imagem */
++	}
++
+ 	switch (cmd)
+ 	{
+ 	case GET_SECTOR_COUNT:
+@@ -265,6 +330,11 @@ DRESULT disk_ioctl (
+ 				return RES_PARERR;
+ 			}
+ 
++			if (fatfs_cache_sync && (*fatfs_cache_sync) (pdrv) != 0)
++			{
++				return RES_ERROR;
++			}
++
+ 			CDevice *pDevice =
+ 				CDeviceNameService::Get ()->GetDevice (s_pVolumeName[pdrv], TRUE);
+ 			if (pDevice != 0)
+diff --git a/addon/fatfs/ffconf.h b/addon/fatfs/ffconf.h
+index 9011a9a..d65b3c9 100644
+--- a/addon/fatfs/ffconf.h
++++ b/addon/fatfs/ffconf.h
+@@ -178,12 +178,12 @@
+ / Drive/Volume Configurations
+ /---------------------------------------------------------------------------*/
+ 
+-#define FF_VOLUMES		7
++#define FF_VOLUMES		9	/* MSXPi: as 2 ultimas sao imagens .dsk (src/dskimage.cpp) */
+ /* Number of volumes (logical drives) to be used. (1-10) */
+ 
+ 
+ #define FF_STR_VOLUME_ID	1
+-#define FF_VOLUME_STRS		"SD","SD2","USB","USB2","USB3","FD","NVME"
++#define FF_VOLUME_STRS		"SD","SD2","USB","USB2","USB3","FD","NVME","DSK1","DSK2"
+ /* FF_STR_VOLUME_ID switches support for volume ID in arbitrary strings.
+ /  When FF_STR_VOLUME_ID is set to 1 or 2, arbitrary strings can be used as drive
+ /  number in the path name. FF_VOLUME_STRS defines the volume ID strings for each
+@@ -215,7 +215,7 @@
+ /  GET_SECTOR_SIZE command. */
+ 
+ 
+-#define FF_LBA64		0
++#define FF_LBA64		1
+ /* This option switches support for 64-bit LBA. (0:Disable or 1:Enable)
+ /  To enable the 64-bit LBA, also exFAT needs to be enabled. (FF_FS_EXFAT == 1) */
+ 
+@@ -243,7 +243,7 @@
+ /  buffer in the filesystem object (FATFS) is used for the file data transfer. */
+ 
+ 
+-#define FF_FS_EXFAT		0
++#define FF_FS_EXFAT		1
+ /* This option switches support for exFAT filesystem. (0:Disable or 1:Enable)
+ /  To enable exFAT, also LFN needs to be enabled. (FF_USE_LFN >= 1)
+ /  Note that enabling exFAT discards ANSI C (C89) compatibility. */
+diff --git a/addon/wlan/ether4330.c b/addon/wlan/ether4330.c
+index 7a42469..29f51c0 100644
+--- a/addon/wlan/ether4330.c
++++ b/addon/wlan/ether4330.c
+@@ -231,6 +231,7 @@ enum{
+ 	CMcountry,
+ 	CMcreate,
+ 	CMdown,
++	CMup,
+ };
+ 
+ static Cmdtab cmds[] = {
+@@ -255,6 +256,7 @@ static Cmdtab cmds[] = {
+ 	{CMcountry,	"country", 2},
+ 	{CMcreate,	"create", 4},
+ 	{CMdown,	"down", 1},
++	{CMup,	"up", 1},
+ };
+ 
+ typedef struct Sdpcm Sdpcm;
+@@ -2551,6 +2553,9 @@ etherbcmctl(Ether* edev, const void* buf, long n)
+ 		wlcmdint(ctlr, 3, 0);		/* DOWN */
+ 		ctlr->status = Disconnected;
+ 		break;
++	case CMup:			/* MSXPi: liga o radio de novo depois de "down" */
++		wlcmdint(ctlr, 2, 1);		/* UP */
++		break;
+ 	}
+ 	poperror();
+ 	free(cb);
+@@ -2615,8 +2620,16 @@ etherbcmattach(Ether* edev)
+ 		sbenable(ctlr);
+ 		kproc("wifireader", rproc, edev);
+ 		kproc("wifitimer", lproc, edev);
+-		if(ctlr->regufile)
+-			reguload(ctlr, ctlr->regufile);
++		if(ctlr->regufile){
++			/* MSXPi: a tabela de regioes (.clm_blob) e opcional, como no Linux:
++			   o firmware "minimal" ja tem uma tabela embutida. Se o arquivo
++			   faltar ou o chip recusar, segue sem ela. */
++			if(!waserror()){
++				reguload(ctlr, ctlr->regufile);
++				poperror();
++			}else
++				print("ether4330: clm_blob ignorado, usando a tabela do firmware\n");
++		}
+ 		wlinit(edev, ctlr);
+ 		ctlr->edev = edev;
+ 	}
+diff --git a/lib/net/tcpconnection.cpp b/lib/net/tcpconnection.cpp
+index aa934cb..413846a 100644
+--- a/lib/net/tcpconnection.cpp
++++ b/lib/net/tcpconnection.cpp
+@@ -47,7 +47,7 @@
+ #define TCP_MSS_S			(ETH_MAX_LEN - ETH_HEADER_LEN - IP_HEADER_LEN)
+ 
+ #define TCP_CONFIG_MSS			(TCP_MSS_R - TCP_HEADER_LEN)
+-#define TCP_CONFIG_WINDOW		(TCP_CONFIG_MSS * 10)
++#define TCP_CONFIG_WINDOW		(TCP_CONFIG_MSS * 44)	// MSXPi: 64240 (era 10)
+ 
+ #define TCP_CONFIG_TX_THRESHOLD		0x10000	// TX stops, if this number of bytes is queued
+ #define TCP_CONFIG_RX_THRESHOLD		0x10000	// kicks RX, if this number of bytes is queued
