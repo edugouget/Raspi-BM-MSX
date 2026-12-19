@@ -298,6 +298,8 @@ extern "C" void sdcache_flush(void)
 	g_busy = false;
 }
 
+extern "C" unsigned sdcache_pending(void) { return g_dirty; }
+
 extern "C" void sdcache_service(void)
 {
 	if (!g_dirty || g_busy) return;

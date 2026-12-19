@@ -237,6 +237,12 @@ static void DrawLogo(CBcmFrameBuffer* fb, const BootLogo& l, unsigned x, unsigne
 		memcpy(base + (y + r) * fb->GetPitch() + x * 2, l.px + r * l.w, l.w * 2);
 }
 
+void CKernel::ShowPowerOff(bool unsaved)
+{
+	StatusText("Powering off", unsaved ? "WARNING: some data could not be written to the card." : "All data has been saved to the card.");
+	if (m_pFrameBuffer) DrawTextLine("It is now safe to turn off the power.", m_pFrameBuffer->GetHeight() / 2 + 32, 0x07E0, false);
+}
+
 void CKernel::StatusText(const char* pLine1, const char* pLine2)
 {
 	if (!m_pFrameBuffer) return;
@@ -258,8 +264,17 @@ void CKernel::StatusText(const char* pLine1, const char* pLine2)
 		DrawTextLine(t.substr(p, e - p).c_str(), y, 0xFFFF, false);
 		p = e + 1;
 	}
+	bool title = t == MSXPI_TITLE;
 	std::replace(t.begin(), t.end(), '\n', ' ');
 	DrawTextLine(pLine2, H / 2 + 4, 0xBDF7, false);
+	if (title) { // abaixo da mensagem: openMSX e as geracoes do MSX (o rodape usa os ultimos 44 pontos)
+		unsigned W = m_pFrameBuffer->GetWidth(), top = H / 2 + 26, room = H - 44 - top, need = logoOpenMSX.h + 8 + logoGen.h;
+		if (room >= need && W >= logoGen.w) {
+			top += std::min((room - need) / 2, 24u);
+			DrawLogo(m_pFrameBuffer, logoOpenMSX, (W - logoOpenMSX.w) / 2, top);
+			DrawLogo(m_pFrameBuffer, logoGen, (W - logoGen.w) / 2, top + logoOpenMSX.h + 8);
+		}
+	}
 	m_Logger.Write("msxpi", LogNotice, "%s: %s", t.c_str(), pLine2 ? pLine2 : "");
 }
 

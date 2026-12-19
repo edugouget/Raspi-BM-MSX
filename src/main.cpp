@@ -2,6 +2,7 @@
 #include "kernel.h"
 #include "sdcache.h"
 #include <circle/startup.h>
+#include <circle/timer.h>
 
 int main(void)
 {
@@ -14,11 +15,16 @@ int main(void)
 		return EXIT_HALT;
 	}
 	CKernel::TShutdownMode mode = Kernel.Run();
+	Kernel.StopWatchdog(); // nao deve escrever por cima do aviso
+	Kernel.StatusText(mode == CKernel::ShutdownReboot ? "Restarting..." : "Powering off...", "Saving data to the card. Do not turn off the power yet.");
 	sdcache_flush(); // grava o que estiver pendente no cartao
+	if (sdcache_pending()) sdcache_flush(); // segunda tentativa
 	if (mode == CKernel::ShutdownReboot) {
 		reboot();
 		return EXIT_REBOOT;
 	}
-	halt();
+	CTimer::SimpleMsDelay(500); // o cartao termina o trabalho interno dele
+	Kernel.ShowPowerOff(sdcache_pending() != 0);
+	halt(); // a imagem continua na tela
 	return EXIT_HALT;
 }

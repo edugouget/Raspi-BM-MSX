@@ -58,6 +58,8 @@ public:
 
 	// Mensagens de inicializacao/erro desenhadas direto na tela (sem LVGL).
 	void StatusText(const char* pLine1, const char* pLine2 = nullptr);
+	// Aviso final (tela limpa): pode cortar a energia, ou reiniciando
+	void ShowPowerOff(bool unsaved);
 
 	// Diagnostico da inicializacao: mostra no rodape o passo atual e ha quantos
 	// segundos ele esta rodando (atualizado pelo timer, mesmo se o passo travar).

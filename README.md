@@ -129,7 +129,7 @@ inicialização) e o MSX inicia com a máquina do
 | Reset, Pausa | |
 | Opções | layout do teclado (ABNT2/US), saída de áudio, throttle, FPS |
 | Salvar configuração atual como padrão | grava o `msxpi.ini` |
-| Reiniciar / Desligar | |
+| Reiniciar / Desligar | ao desligar, espere "It is now safe to turn off the power" para cortar a energia |
 
 Teclas no menu: **setas**, **PgUp/PgDn**, **Enter** escolhe, **Esc** ou **Backspace**
 volta, letras pulam para o item. O mouse também funciona (botão direito = voltar).
@@ -575,6 +575,19 @@ funcionando.
 
 Licenças: openMSX (GPL-2.0), Circle e circle-stdlib (GPL-3.0), LVGL (MIT), FatFs (BSD),
 mbedTLS (Apache-2.0 ou GPL-2.0+), certificados da Mozilla (MPL-2.0).
-Os logos da tela inicial são marcas de seus donos e não são cobertos pela GPL (ver
-`port/logos/LEIAME.md`). Raspberry Pi é marca registrada da Raspberry Pi Ltd; este projeto não é oficial.
 O MSXPi, que linka tudo num único binário, segue a **GPL-3.0**.
+
+### Créditos dos logos
+
+| Logo | Autoria | Origem |
+|---|---|---|
+| MSX | marca dos detentores do MSX; autor do desenho não informado na fonte | [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:MSX-Logo.svg) |
+| Raspberry Pi | Raspberry Pi Ltd (marca registrada); versão SVG por DarkSTALKER | [Wikipédia em inglês](https://en.wikipedia.org/wiki/File:Raspberry_Pi_Logo.svg) |
+| openMSX (pinguim e nome) | openMSX Team | [código do openMSX](https://github.com/openMSX/openMSX/tree/master/share/icons) e [openmsx.org](https://openmsx.org/) |
+| MSX, MSX2, MSX2+ e MSX turbo R | marcas dos detentores do MSX | imagem sem fonte identificada |
+
+Os logos pertencem aos seus donos e aparecem só para identificar os projetos e padrões citados. Os do
+MSX e do Raspberry Pi não são cobertos pela GPL deste projeto. O MSXPi não é oficial nem tem ligação
+com a Raspberry Pi Ltd, com o openMSX Team ou com os detentores do MSX. Se você souber a origem da
+imagem sem fonte, ou for dono de um dos logos e quiser uma correção ou a retirada, abra uma issue.
+Detalhes em [port/logos/LEIAME.md](port/logos/LEIAME.md).

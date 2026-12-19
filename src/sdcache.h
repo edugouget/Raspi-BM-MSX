@@ -17,6 +17,8 @@ void sdcache_enable(int on);
 int sdcache_enabled(void);
 // grava tudo que estiver pendente (chamar antes de desligar/reiniciar)
 void sdcache_flush(void);
+// blocos ainda nao gravados (depois de um flush, > 0 = o cartao recusou a gravacao)
+unsigned sdcache_pending(void);
 // chamado no laco principal: grava as pendencias apos um tempo sem gravar
 void sdcache_service(void);
 // estatisticas em texto (comando "sdstats" do console); reset zera os contadores
