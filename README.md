@@ -19,6 +19,11 @@ A base bare-metal é o **Circle** (via *circle-stdlib*: newlib + libstdc++), em 
 
 ### Cartão SD (boot)
 
+**Jeito rápido:** baixe o `MSXPi-…-cartao-SD.zip` da página de
+[Releases](https://github.com/edugouget/Raspi-BM-MSX/releases) e descompacte na raiz de um cartão
+FAT32 (MBR). Já vem com o firmware do Pi, o do Wi-Fi e o C-BIOS. O resto desta seção é para quem
+compila.
+
 Formate um cartão micro SD com tabela de partições **MBR (DOS)** e uma partição **FAT32**
 (o Pi 3B+ **não** dá boot com GPT nem exFAT) e copie o conteúdo da pasta `sdcard/` para a raiz:
 
@@ -56,6 +61,10 @@ pendrive (exFAT/FAT32) com essa pasta (`make pendrive` gera só a pasta, em `pen
 /msxpi/tapes              fitas (.cas, .wav)
 /msxpi/firmware           firmware do Wi-Fi do Pi 3B+ (BCM43455; usado só com network=wifi)
 ```
+
+Sem ROM nenhuma, o MSXPi já liga com o **C-BIOS** (BIOS livre que vem com o openMSX; máquinas
+`C-BIOS_*`, padrão `C-BIOS_MSX2+_BR`): roda cartuchos `.rom`, mas não tem MSX-BASIC nem disco do
+MSX-DOS 2. Para as máquinas reais, use as ROMs originais.
 
 As **ROMs de sistema não são distribuídas** (direitos autorais): copie as suas para
 `/msxpi/share/systemroms`. O openMSX reconhece cada uma pelo **SHA1**, o nome do arquivo
@@ -553,8 +562,6 @@ funcionando.
   comprimidos são gravados sem compressão (deflate "stored"), mas abrem normalmente.
 * A emulação roda em **um núcleo** da CPU (os outros três ficam livres). Modelos pesados
   (turbo R + V9990 + MoonSound) podem não atingir 100% de velocidade no Pi 3B+.
-* **Não testado em hardware real** ainda: o kernel compila e linka, e o núcleo foi
-  validado no PC, mas boot, USB, HDMI e som no Pi precisam ser conferidos.
 
 ### Arquivos do port
 
@@ -574,7 +581,8 @@ funcionando.
 | `src/network.cpp`, `src/webpage.inc` | rede (Ethernet/Wi-Fi), servidor web e página de arquivos |
 
 Licenças: openMSX (GPL-2.0), Circle e circle-stdlib (GPL-3.0), LVGL (MIT), FatFs (BSD),
-mbedTLS (Apache-2.0 ou GPL-2.0+), certificados da Mozilla (MPL-2.0).
+mbedTLS (Apache-2.0 ou GPL-2.0+), certificados da Mozilla (MPL-2.0), C-BIOS (BSD),
+firmware do Raspberry Pi e do Wi-Fi (licenças da Broadcom/Cypress, que permitem redistribuir).
 O MSXPi, que linka tudo num único binário, segue a **GPL-3.0**.
 
 ### Créditos dos logos

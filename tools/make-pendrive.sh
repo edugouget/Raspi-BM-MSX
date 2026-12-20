@@ -10,6 +10,13 @@ mkdir -p "$OUT/share" "$OUT/user" "$OUT/roms" "$OUT/disks" "$OUT/hd" "$OUT/tapes
 for d in machines extensions unicodemaps software scripts; do
 	rm -rf "$OUT/share/$d"; cp -r "$SHARE/$d" "$OUT/share/$d"
 done
+# C-BIOS: BIOS livre do MSX (licenca BSD, ver share/README.cbios), como o openMSX instala.
+# Faz o MSX ligar mesmo sem as ROMs originais.
+CB="$ROOT/ext/openmsx/Contrib"
+cp "$CB"/cbios/* "$OUT/share/machines/"
+mkdir -p "$OUT/share/extensions/C-BIOS_Disk"
+cp "$CB/cbios-extensions/C-BIOS_Disk.xml" "$OUT/share/extensions/C-BIOS_Disk/hardwareconfig.xml"
+cp "$CB/README.cbios" "$OUT/share/README.cbios"
 # systemroms: nao apaga as ROMs que o usuario ja colocou
 mkdir -p "$OUT/share/systemroms"; cp -r "$SHARE/systemroms/." "$OUT/share/systemroms/"
 # correcoes do MSXPi sobre os dados do openMSX (ex.: ROMs alternativas aceitas)
