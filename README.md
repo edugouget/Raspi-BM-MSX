@@ -13,6 +13,10 @@ mappers de megaROM, cassete e muito mais. O que o openMSX emula, o MSXPi emula.
 
 A base bare-metal é o **Circle** (via *circle-stdlib*: newlib + libstdc++), em 64 bits.
 
+![Tela inicial do MSXPi: logos do MSX e do Raspberry Pi, "MSX Emulator / Raspberry Pi", a máquina sendo ligada e os logos do openMSX e das gerações do MSX](docs/tela-inicial.png)
+
+*Tela inicial ao ligar o Pi (aqui com a máquina padrão, C-BIOS).*
+
 ---
 
 ## 1. Como montar
@@ -123,7 +127,8 @@ O MSXPi usa primeiro a pasta `/msxpi` do cartão SD; o pendrive é só a alterna
 
 Ao ligar, aparecem os logos e "MSX Emulator / Raspberry Pi / Starting …" (no rodapé, em amarelo, o passo atual da
 inicialização) e o MSX inicia com a máquina do
-`msxpi.ini` (padrão: **Panasonic FS-A1WSX**, MSX2+ com drive e MSX-MUSIC). **F12** (configurável com `menukey=`) abre o menu:
+`msxpi.ini` (padrão: **C-BIOS_MSX2+_BR**, que liga sem ROMs; com as suas ROMs, escolha por exemplo a
+**Panasonic FS-A1WSX**, MSX2+ com drive e MSX-MUSIC). **F12** (configurável com `menukey=`) abre o menu:
 
 | item | ação |
 |------|------|
