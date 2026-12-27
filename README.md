@@ -49,7 +49,7 @@ O `config.txt` usa o modo `hdmi_cvt=480 320 60 6 0 0 0`, que é o das telas HDMI
 comuns. Se a sua tela usar outra resolução, mude o `hdmi_cvt` e os `framebuffer_*`
 (e, se quiser, `width=`/`height=` no `cmdline.txt`): a imagem é escalada para qualquer tamanho.
 
-### Arquivos do emulador (pasta /msxpi)
+### Arquivos dos emuladores (pastas /msxpi e /tic80)
 
 `make sdcard` já inclui a pasta `msxpi` em `sdcard/`: copie tudo para a **raiz** do cartão
 SD (FAT32). O MSXPi usa o `/msxpi` do cartão; só quando ele não existe é que procura um
@@ -66,8 +66,8 @@ pendrive (exFAT/FAT32) com essa pasta (`make pendrive` gera só a pasta, em `pen
 /msxpi/disks              disquetes (.dsk, .di1, .di2, .xsa, .dmk)
 /msxpi/hd                 imagens de HD para IDE Sunrise / Nextor (.dsk, .img, .hdd)
 /msxpi/tapes              fitas (.cas, .wav)
-/msxpi/tic80              cartuchos e configuração do TIC-80 (.tic)
 /msxpi/firmware           firmware do Wi-Fi do Pi 3B+ (BCM43455; usado só com network=wifi)
+/tic80                    cartuchos (.tic) e configuração do TIC-80, separados do MSX
 ```
 
 Sem ROM nenhuma, o MSXPi já liga com o **C-BIOS** (BIOS livre que vem com o openMSX; máquinas
@@ -177,7 +177,8 @@ navegador de cartuchos.
 
 * **Linguagens:** Lua, MoonScript, Fennel, JavaScript, Scheme, Squirrel, Wren, WebAssembly, Janet e Python
   (`new python`, por exemplo). Ficaram de fora Ruby, YueScript, MiniScript, Forth e Gravity.
-* **Arquivos:** em `/msxpi/tic80`. Para levar cartuchos prontos, copie os `.tic` para lá pelo PC, pela
+* **Arquivos:** em `/tic80`, na raiz do cartão (na v0.2.0 era `/msxpi/tic80`; o MSXPi leva os arquivos
+  antigos para lá ao abrir o TIC-80). Para levar cartuchos prontos, copie os `.tic` para lá pelo PC, pela
   página da rede ou pelo gerenciador de arquivos (menu F12 do MSX).
 * **Teclado:** segue o `keyboard=` do `msxpi.ini` (ABNT2 ou US). A fonte do TIC-80 não tem acentos: letra
   acentuada vira a letra simples. Nos jogos: setas, **Z**, **X**, **A** e **S**. **Esc** alterna entre

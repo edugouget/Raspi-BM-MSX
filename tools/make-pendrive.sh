@@ -5,7 +5,7 @@ set -e
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 OUT="$ROOT/pendrive/msxpi"
 SHARE="$ROOT/ext/openmsx/share"
-mkdir -p "$OUT/share" "$OUT/user" "$OUT/roms" "$OUT/disks" "$OUT/hd" "$OUT/tapes" "$OUT/tic80"
+mkdir -p "$OUT/share" "$OUT/user" "$OUT/roms" "$OUT/disks" "$OUT/hd" "$OUT/tapes" "$ROOT/pendrive/tic80"
 # dados do openMSX necessarios ao nucleo (sem skins/shaders/icones/scripts da GUI)
 for d in machines extensions unicodemaps software scripts; do
 	rm -rf "$OUT/share/$d"; cp -r "$SHARE/$d" "$OUT/share/$d"
@@ -32,4 +32,4 @@ reconhece cada ROM pelo SHA1 listado nos arquivos de share/machines e
 share/extensions. Na primeira inicializacao o MSXPi le todas para indexar
 (pode demorar alguns segundos).
 TXT
-echo "Pendrive pronto em: $OUT  (copie a pasta 'msxpi' para a raiz do pendrive)"
+echo "Pendrive pronto em: $OUT  (copie as pastas 'msxpi' e 'tic80' para a raiz do pendrive)"

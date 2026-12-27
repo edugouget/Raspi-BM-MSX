@@ -452,11 +452,25 @@ void tic_net_close(tic_net* net)
 
 // -------------------------------------------------------- laco principal
 
+// Prepara /tic80. Os arquivos da v0.2.0 (/msxpi/tic80) sao levados para la, sem
+// copiar; se as duas pastas tiverem arquivos, ficam como estao.
+static void PrepareFolder()
+{
+	FILINFO fi;
+	if (f_stat(MSXPI_TIC80_OLD, &fi) == FR_OK && (fi.fattrib & AM_DIR) &&
+	    f_unlink(MSXPI_TIC80_OLD) != FR_OK) { // f_unlink so apaga pasta vazia
+		f_unlink(MSXPI_TIC80);
+		FRESULT r = f_rename(MSXPI_TIC80_OLD, MSXPI_TIC80);
+		CLogger::Get()->Write("tic80", r == FR_OK ? LogNotice : LogWarning, "%s -> %s: %d", MSXPI_TIC80_OLD, MSXPI_TIC80, int(r));
+	}
+	f_mkdir(MSXPI_TIC80);
+}
+
 void RunTic80()
 {
 	auto* k = CKernel::Get();
 	k->BootStep("TIC-80: starting");
-	f_mkdir(MSXPI_TIC80);
+	PrepareFolder();
 	auto video = std::make_unique<Video>();
 	auto in = std::make_unique<Input>();
 	auto audio = std::make_unique<Audio>();

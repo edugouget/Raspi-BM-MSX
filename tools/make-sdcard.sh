@@ -14,7 +14,7 @@ for f in bootcode.bin start.elf fixup.dat LICENCE.broadcom; do
 done
 # arquivos do emulador (/msxpi): o MSXPi os le do proprio cartao SD
 sh "$ROOT/tools/make-pendrive.sh" >/dev/null
-mkdir -p "$OUT/msxpi"
+mkdir -p "$OUT/msxpi" "$OUT/tic80"
 cp -r "$ROOT/pendrive/msxpi/." "$OUT/msxpi/"
 echo "Cartao SD pronto em: $OUT  (copie todo o conteudo para a raiz do cartao FAT32)"
 if [ -n "$missing" ]; then
