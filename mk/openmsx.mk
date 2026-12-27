@@ -47,13 +47,14 @@ OMSX_OBJS   = $(patsubst $(OMSX_SRC)/%.cc,$(OMSX_OBJ)/%.o,$(OMSX_CC))
 
 # copia a arvore e aplica o overlay (rsync so atualiza o que mudou)
 # staging: upstream + overlay + patches; depois sincroniza so o que mudou
+# (sem copiar as datas: senao os arquivos com patch seriam recompilados toda vez)
 OMSX_STAGE := $(ROOT)/build/omsx-stage
 omsx-prepare:
 	@mkdir -p $(OMSX_STAGE) $(OMSX_SRC)
 	@rsync -a --delete $(OMSX_UPSTREAM)/ $(OMSX_STAGE)/
 	@rsync -a $(OVERLAY)/ $(OMSX_STAGE)/
 	@python3 -I $(ROOT)/port/patches/apply.py $(OMSX_STAGE)
-	@rsync -a --checksum --delete $(OMSX_STAGE)/ $(OMSX_SRC)/
+	@rsync -a --no-times --checksum --delete $(OMSX_STAGE)/ $(OMSX_SRC)/
 
 omsx-lib: omsx-prepare
 	@$(MAKE) --no-print-directory -f $(ROOT)/mk/openmsx.mk $(OMSX_LIB)

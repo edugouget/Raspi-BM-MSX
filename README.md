@@ -11,6 +11,9 @@ FM-PAC/MSX-MUSIC, MSX-AUDIO, MoonSound, turbo R PCM, controladoras de disco
 (Philips, Sony, Panasonic, Toshiba, National, etc.), **IDE Sunrise**, **Nextor**,
 mappers de megaROM, cassete e muito mais. O que o openMSX emula, o MSXPi emula.
 
+Na mesma imagem vem também o **TIC-80** (computador de fantasia, versão 1.4.1): ao ligar, um menu
+pergunta qual dos dois abrir.
+
 A base bare-metal é o **Circle** (via *circle-stdlib*: newlib + libstdc++), em 64 bits.
 
 ![Tela inicial do MSXPi: logos do MSX e do Raspberry Pi, "MSX Emulator / Raspberry Pi", a máquina sendo ligada e os logos do openMSX e das gerações do MSX](docs/tela-inicial.png)
@@ -63,6 +66,7 @@ pendrive (exFAT/FAT32) com essa pasta (`make pendrive` gera só a pasta, em `pen
 /msxpi/disks              disquetes (.dsk, .di1, .di2, .xsa, .dmk)
 /msxpi/hd                 imagens de HD para IDE Sunrise / Nextor (.dsk, .img, .hdd)
 /msxpi/tapes              fitas (.cas, .wav)
+/msxpi/tic80              cartuchos e configuração do TIC-80 (.tic)
 /msxpi/firmware           firmware do Wi-Fi do Pi 3B+ (BCM43455; usado só com network=wifi)
 ```
 
@@ -125,8 +129,21 @@ O MSXPi usa primeiro a pasta `/msxpi` do cartão SD; o pendrive é só a alterna
 
 ## 2. Uso
 
+Depois da tela inicial aparece o menu **Choose the emulator**:
+
+| tecla | ação |
+|---|---|
+| **1** | openMSX (o MSX) |
+| **2** | TIC-80 |
+| setas + **Enter** | o mesmo, pela lista |
+| **F10** | desliga (espere "It is now safe to turn off the power") |
+
+Para abrir sempre o mesmo, sem perguntar, ponha `emulator=openmsx` ou `emulator=tic80` no `msxpi.ini`
+(padrão: `emulator=menu`). Do MSX volta-se à escolha pelo menu F12 → **Reiniciar**; do TIC-80, com o
+comando `exit` ou **Ctrl+Q**.
+
 Ao ligar, aparecem os logos e "MSX Emulator / Raspberry Pi / Starting …" (no rodapé, em amarelo, o passo atual da
-inicialização) e o MSX inicia com a máquina do
+inicialização). Escolhido o openMSX, o MSX inicia com a máquina do
 `msxpi.ini` (padrão: **C-BIOS_MSX2+_BR**, que liga sem ROMs; com as suas ROMs, escolha por exemplo a
 **Panasonic FS-A1WSX**, MSX2+ com drive e MSX-MUSIC). **F12** (configurável com `menukey=`) abre o menu:
 
@@ -150,6 +167,24 @@ volta, letras pulam para o item. O mouse também funciona (botão direito = volt
 
 Se a máquina não puder ser iniciada (por exemplo, faltando a ROM de sistema), o menu abre
 mostrando o erro; escolha outra máquina e use **Salvar e reiniciar**.
+
+### TIC-80
+
+É o estúdio completo: console, editores de código, sprites, mapa, efeitos e música, e o **SURF**, que
+lista e abre os jogos do [tic80.com](https://tic80.com) (com a rede ligada: `network=` no `msxpi.ini`).
+Digite `help` no console; `demo` copia os exemplos, `load quest` e `run` abrem um deles, `surf` abre o
+navegador de cartuchos.
+
+* **Linguagens:** Lua, MoonScript, Fennel, JavaScript, Scheme, Squirrel, Wren, WebAssembly, Janet e Python
+  (`new python`, por exemplo). Ficaram de fora Ruby, YueScript, MiniScript, Forth e Gravity.
+* **Arquivos:** em `/msxpi/tic80`. Para levar cartuchos prontos, copie os `.tic` para lá pelo PC, pela
+  página da rede ou pelo gerenciador de arquivos (menu F12 do MSX).
+* **Teclado:** segue o `keyboard=` do `msxpi.ini` (ABNT2 ou US). A fonte do TIC-80 não tem acentos: letra
+  acentuada vira a letra simples. Nos jogos: setas, **Z**, **X**, **A** e **S**. **Esc** alterna entre
+  console e editor. O mouse USB funciona nos editores.
+* **Tela:** a imagem de 240x136 ocupa a tela toda (3,5x em 848x480; 2x exatos em 480x320). A opção
+  *integer scale* do próprio TIC-80 força múltiplos inteiros.
+* **Não há** joystick USB, tela cheia/janela, FFT (captura de som) nem abrir páginas no navegador.
 
 ### Painel lateral (LEDs e FPS)
 
@@ -489,7 +524,7 @@ O toolchain **Arm GNU 13.3 aarch64-none-elf** fica em `toolchain/` e o circle-st
 e compilado com **exFAT ligado** em `addon/fatfs/ffconf.h`: `FF_FS_EXFAT 1`).
 
 `ext/` e `toolchain/` não estão no repositório. Extraia o toolchain em `toolchain/` e rode
-`tools/setup-ext.sh`: ele baixa o openMSX e o circle-stdlib nas versões certas, aplica as
+`tools/setup-ext.sh`: ele baixa o openMSX, o TIC-80 e o circle-stdlib nas versões certas, aplica as
 alterações do MSXPi (`port/patches/ext/`) e compila o circle-stdlib.
 
 ```
@@ -498,6 +533,8 @@ make sdcard     # monta a pasta sdcard/
 make pendrive   # monta a pasta pendrive/msxpi
 make clean      # apaga objetos do kernel; make distclean apaga tudo
 ```
+
+Com pouca memória (8 GB ou menos), use `make -j2`: com uma tarefa por núcleo o PC pode travar.
 
 A primeira compilação do núcleo leva ~5 min (≈500 arquivos C++23); depois é incremental.
 
@@ -576,6 +613,9 @@ funcionando.
 | `port/patches/apply.py` | alterações pontuais (cada trecho tem que existir exatamente 1 vez) |
 | `port/generated/` | cabeçalhos que o build do openMSX geraria (componentes, versão) |
 | `mk/openmsx.mk` | seleção de fontes e compilação da `libopenmsx.a` |
+| `mk/tic80.mk`, `port/tic80/` | compilação da `libtic80.a` (os símbolos internos ficam escondidos, para não colidir) |
+| `src/ticport.cpp` | TIC-80 sobre o Circle: vídeo, som, teclado, mouse e rede |
+| `src/launcher.cpp` | menu de escolha do emulador |
 | `mk/host.mk`, `tools/hosttest/` | teste do núcleo no PC |
 | `boot/` | `config.txt`, `cmdline.txt`, `msxpi.ini` de exemplo |
 | `boot/wifi-firmware/` | firmware do Wi-Fi do Pi 3B+ (vai para `/msxpi/firmware`) |
@@ -585,7 +625,8 @@ funcionando.
 | `port/mbedtls/`, `mk/mbedtls.mk` | configuração e compilação do mbedTLS (HTTPS) |
 | `src/network.cpp`, `src/webpage.inc` | rede (Ethernet/Wi-Fi), servidor web e página de arquivos |
 
-Licenças: openMSX (GPL-2.0), Circle e circle-stdlib (GPL-3.0), LVGL (MIT), FatFs (BSD),
+Licenças: openMSX (GPL-2.0), [TIC-80](https://github.com/nesbox/TIC-80) (MIT, © Vadim Grigoruk e colaboradores;
+as linguagens embutidas têm licenças livres próprias, em `ext/tic80/vendor`), Circle e circle-stdlib (GPL-3.0), LVGL (MIT), FatFs (BSD),
 mbedTLS (Apache-2.0 ou GPL-2.0+), certificados da Mozilla (MPL-2.0), C-BIOS (BSD),
 firmware do Raspberry Pi e do Wi-Fi (licenças da Broadcom/Cypress, que permitem redistribuir).
 O MSXPi, que linka tudo num único binário, segue a **GPL-3.0**.

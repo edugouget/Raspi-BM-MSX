@@ -5,7 +5,7 @@ set -e
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 OUT="$ROOT/pendrive/msxpi"
 SHARE="$ROOT/ext/openmsx/share"
-mkdir -p "$OUT/share" "$OUT/user" "$OUT/roms" "$OUT/disks" "$OUT/hd" "$OUT/tapes"
+mkdir -p "$OUT/share" "$OUT/user" "$OUT/roms" "$OUT/disks" "$OUT/hd" "$OUT/tapes" "$OUT/tic80"
 # dados do openMSX necessarios ao nucleo (sem skins/shaders/icones/scripts da GUI)
 for d in machines extensions unicodemaps software scripts; do
 	rm -rf "$OUT/share/$d"; cp -r "$SHARE/$d" "$OUT/share/$d"

@@ -1,5 +1,6 @@
 // MSXPi - cliente HTTP/HTTPS (ver http.h)
 #include "http.h"
+#include <circle/logger.h>
 #include "dns.h"
 #include "input.h"
 #include "kernel.h"
@@ -393,8 +394,12 @@ bool one(const HttpRequest& rq, HttpReply& re, std::string& next)
 
 const std::string& http_stage() { return g_Stage; }
 
+static bool g_LogOn = true;
+void http_log_enable(bool on) { g_LogOn = on; }
+
 void http_log(const std::string& line)
 {
+	if (!g_LogOn) { CLogger::Get()->Write("http", LogDebug, "%s", line.c_str()); return; } // so na serial
 	char t[24];
 	uint64_t ms = txt::nowMs();
 	snprintf(t, sizeof t, "%7u.%03u ", unsigned(ms / 1000), unsigned(ms % 1000));

@@ -22,12 +22,13 @@ OMSX_DIRS := . cassette commands config console cpu debugger events fdc file ide
 
 OBJS = src/main.o src/kernel.o src/platform.o src/config.o src/emulator.o src/menu.o src/overlay.o src/console.o src/sdcache.o \
        src/textscreen.o src/editor.o src/filemanager.o src/dskimage.o src/network.o \
-       src/http.o src/dns.o src/portal.o src/acervo.o src/zipfile.o port/mbedtls/cacert.o \
+       src/http.o src/dns.o src/portal.o src/acervo.o src/zipfile.o src/launcher.o src/ticport.o port/mbedtls/cacert.o \
        port/sdlshim/sdlshim.o port/minitcl/minitcl.o port/minizlib/minizlib.o
 
 OMSX_LIB  := $(ROOT)/build/libopenmsx.a
 LVGL_LIB  := $(CIRCLEHOME)/addon/lvgl/liblvgl.a
 FATFS_LIB := $(CIRCLEHOME)/addon/fatfs/libfatfs.a
+TIC_LIB   := $(ROOT)/build/libtic80.a
 TLS_LIB   := $(ROOT)/build/libmbedtls.a
 NET_LIB   := $(CIRCLEHOME)/lib/net/libnet.a
 
@@ -42,14 +43,18 @@ INCLUDE   := -I $(ROOT)/port/include -I $(ROOT)/port/generated \
 DEFINE    += -DMSXPI=1 -DNDEBUG -DMBEDTLS_CONFIG_FILE='<msxpi_tls_config.h>'
 CPPFLAGS  += -fsigned-char -Wno-psabi -Wno-deprecated-declarations
 WLAN_LIBS := $(CIRCLEHOME)/addon/wlan/hostap/wpa_supplicant/libwpa_supplicant.a $(CIRCLEHOME)/addon/wlan/libwlan.a
-LIBS      := $(OMSX_LIB) $(LVGL_LIB) $(WLAN_LIBS) $(TLS_LIB) $(FATFS_LIB) $(CIRCLEHOME)/lib/sound/libsound.a $(CIRCLE_STDLIB_LIBS)
+LIBS      := $(OMSX_LIB) $(TIC_LIB) $(LVGL_LIB) $(WLAN_LIBS) $(TLS_LIB) $(FATFS_LIB) $(CIRCLEHOME)/lib/sound/libsound.a $(CIRCLE_STDLIB_LIBS)
 
 # o nucleo openMSX precisa existir antes de compilar emulator.cpp (cabecalhos)
 src/emulator.o: | $(OMSX_LIB)
-$(TARGET).img: $(OMSX_LIB) $(LVGL_LIB) $(FATFS_LIB) $(TLS_LIB) $(NET_LIB)
+# so o ticport.cpp ve os cabecalhos do TIC-80 (tem config.h, zip.h... proprios)
+src/ticport.o src/ticport.d: INCLUDE += -I $(ROOT)/ext/tic80/include -I $(ROOT)/ext/tic80/src -I $(ROOT)/build/tic80/gen
+src/ticport.o src/ticport.d: DEFINE += -DBUILD_EDITORS -DBUILD_SURF -DTIC_RUNTIME_STATIC -DTIC80_FFT_UNSUPPORTED=1
+src/ticport.o: | $(TIC_LIB)
+$(TARGET).img: $(TIC_LIB) $(OMSX_LIB) $(LVGL_LIB) $(FATFS_LIB) $(TLS_LIB) $(NET_LIB)
 port/mbedtls/cacert.o: port/mbedtls/cacert.pem
 
-.PHONY: omsx lvgl fatfs tls net sdcard pendrive distclean
+.PHONY: omsx tic80 lvgl fatfs tls net sdcard pendrive distclean
 $(OMSX_LIB): omsx
 omsx:
 	@$(MAKE) --no-print-directory -f mk/openmsx.mk omsx-lib
@@ -58,6 +63,11 @@ omsx:
 $(FATFS_LIB): fatfs
 fatfs:
 	@$(MAKE) --no-print-directory -C $(CIRCLEHOME)/addon/fatfs
+
+# TIC-80 (estudio e linguagens)
+$(TIC_LIB): tic80
+tic80:
+	@$(MAKE) --no-print-directory -f mk/tic80.mk
 
 # HTTPS (navegador do acervo)
 $(TLS_LIB): tls
@@ -81,6 +91,7 @@ pendrive:
 
 distclean: clean
 	@$(MAKE) --no-print-directory -f mk/openmsx.mk omsx-clean
+	rm -rf build/tic80 build/libtic80.a
 	rm -rf sdcard pendrive
 
 -include $(DEPS)

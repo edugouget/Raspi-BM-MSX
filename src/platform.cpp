@@ -237,6 +237,14 @@ static void DrawLogo(CBcmFrameBuffer* fb, const BootLogo& l, unsigned x, unsigne
 		memcpy(base + (y + r) * fb->GetPitch() + x * 2, l.px + r * l.w, l.w * 2);
 }
 
+// usado pelo menu de escolha do emulador
+void DrawOpenMSXLogo(unsigned x, unsigned y, unsigned* w, unsigned* h, bool draw)
+{
+	*w = logoOpenMSX.w;
+	*h = logoOpenMSX.h;
+	if (draw) DrawLogo(CKernel::Get()->FrameBuffer(), logoOpenMSX, x, y);
+}
+
 void CKernel::ShowPowerOff(bool unsaved)
 {
 	StatusText("Powering off", unsaved ? "WARNING: some data could not be written to the card." : "All data has been saved to the card.");

@@ -485,7 +485,7 @@ Page Menu::RootPage()
 			if (host.Running()) { c.machine = host.CurrentMachine(); c.extensions = host.ActiveExtensions(); }
 			SetStatus(c.Save(MSXPI_INI) ? "Salvo em " MSXPI_INI : "Erro ao gravar " MSXPI_INI, false);
 		}});
-		v.push_back({"Reiniciar o Raspberry Pi", [this] { result = MenuResult::Reboot; done = true; }});
+		v.push_back({"Reiniciar (escolher MSX ou TIC-80)", [this] { result = MenuResult::Reboot; done = true; }});
 		v.push_back({"Desligar (halt)", [this] { result = MenuResult::Halt; done = true; }});
 		return v;
 	};

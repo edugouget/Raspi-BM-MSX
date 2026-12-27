@@ -1,0 +1,9 @@
+studio_create
+studio_tick
+studio_sound
+studio_mem
+studio_alive
+studio_exit
+studio_delete
+studio_config
+studio_load

@@ -1,5 +1,7 @@
 // MSXPi - kernel Circle: inicializa o hardware e entrega o controle ao emulador
 #include "kernel.h"
+#include "launcher.h"
+#include "ticport.h"
 #include <circle/bcmpropertytags.h>
 #include "overlay.h"
 #include "sdcache.h"
@@ -426,7 +428,22 @@ void CKernel::CloseSound()
 // A pilha do Circle (128 KB) e pequena para o openMSX (parser XML recursivo,
 // buffers de linha nos renderizadores): o emulador roda numa pilha de 8 MB.
 static bool s_EmuResult = false;
-static void EmulatorTrampoline() { s_EmuResult = EmulatorMain(); }
+static void EmulatorTrampoline()
+{
+	CKernel* k = CKernel::Get();
+	const std::string& start = k->Config().emulator;
+	if (k->StorageMounted() && start != "openmsx") { // sem cartao o openMSX mostra o aviso
+		Launch what = start == "tic80" ? Launch::Tic80 : Launch::PowerOff;
+		if (start != "tic80") { k->BootStepsDone(); what = RunLauncher(0); }
+		while (what == Launch::Tic80) {
+			k->StatusText(MSXPI_TITLE, "Starting TIC-80");
+			RunTic80();
+			what = RunLauncher(1);
+		}
+		if (what == Launch::PowerOff) { s_EmuResult = false; return; }
+	}
+	s_EmuResult = EmulatorMain();
+}
 
 static void RunOnStack(void (*fn)(), void* stackTop)
 {

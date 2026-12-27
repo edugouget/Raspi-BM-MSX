@@ -17,6 +17,7 @@ struct MSXPiConfig {
 	std::string cassette;                // .cas / .wav
 	std::string audio = "both";          // both (HDMI e P2 juntos), pwm (P2 3,5mm), hdmi ou none (sem som)
 	std::string keyboard = "abnt2";      // us ou abnt2
+	std::string emulator = "menu";      // ao ligar: menu (escolher), openmsx ou tic80
 	std::string menuKey = "F12";         // tecla que abre o menu
 	std::string videoSource = "auto";    // imagem com GFX9000/V9990: auto, msx ou gfx9000
 	std::string overlay = "right";       // painel de LEDs/FPS: right, left ou off

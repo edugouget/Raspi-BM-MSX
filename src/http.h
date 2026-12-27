@@ -45,6 +45,7 @@ bool http_fetch(const std::string& url, std::string& body, HttpReply& re,
 const std::string& http_stage();
 // Registro das etapas em /msxpi/user/acervo.log (reinicia quando passa de 64 KB)
 void http_log(const std::string& line);
+void http_log_enable(bool on); // desliga enquanto o TIC-80 usa a rede
 void http_trust_host(const std::string& host);
 
 // ---- enderecos

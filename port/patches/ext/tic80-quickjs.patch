@@ -1,0 +1,13 @@
+diff --git a/cutils.h b/cutils.h
+index d441bba..6f1dfa9 100644
+--- a/cutils.h
++++ b/cutils.h
+@@ -638,7 +638,7 @@ static inline int js_exepath(char* buffer, size_t* size);
+ 
+ /* Cross-platform threading APIs. */
+ 
+-#if defined(EMSCRIPTEN) || defined(__wasi__) || defined(__DJGPP)
++#if defined(EMSCRIPTEN) || defined(__wasi__) || defined(__DJGPP) || defined(__circle__)
+ 
+ #define JS_HAVE_THREADS 0
+ 

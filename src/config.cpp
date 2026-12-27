@@ -58,6 +58,7 @@ bool MSXPiConfig::Load(const char* path)
 		else if (key == "audio")      audio = val;
 		else if (key == "keyboard")   keyboard = val;
 		else if (key == "menukey")    menuKey = val;
+		else if (key == "emulator")   emulator = val;
 		else if (key == "overlay")    overlay = val;
 		else if (key == "videosource") videoSource = val;
 		else if (key == "sdcache")    sdcache = val;
@@ -90,6 +91,7 @@ bool MSXPiConfig::Save(const char* path) const
 	fprintf(f, "carta=%s\ncartb=%s\ndiska=%s\ndiskb=%s\nhda=%s\ncassette=%s\n",
 	        carta.c_str(), cartb.c_str(), diska.c_str(), diskb.c_str(), hda.c_str(), cassette.c_str());
 	fprintf(f, "audio=%s\nkeyboard=%s\nmenukey=%s\n", audio.c_str(), keyboard.c_str(), menuKey.c_str());
+	if (emulator != "menu") fprintf(f, "emulator=%s\n", emulator.c_str());
 	fprintf(f, "overlay=%s\n", overlay.c_str());
 	if (videoSource != "auto") fprintf(f, "videosource=%s\n", videoSource.c_str());
 	if (sdcache != "on") fprintf(f, "sdcache=%s\n", sdcache.c_str());
